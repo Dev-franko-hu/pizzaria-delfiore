@@ -1,0 +1,2 @@
+# Validação desta versão
+Testes locais SQLite e testes de tradução SQL executados. Não houve conexão PostgreSQL real, instalação do pacote pg (rede npm indisponível neste ambiente), nem deploy na Vercel. A validação anterior do Turso não se aplica ao Supabase. Antes de abrir a loja, testar /health, /api/menu, login, pedido, estoque, caixa, cancelamento e persistência no banco real. Não usar dados reais até concluir.

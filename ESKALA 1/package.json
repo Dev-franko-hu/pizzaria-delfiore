@@ -1,0 +1,21 @@
+{
+  "name": "pizzaria-eskala",
+  "version": "2.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Card\u00e1pio digital e gest\u00e3o de pedidos da Pizzaria Eskala",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server/local.mjs",
+    "dev": "node --env-file-if-exists=.env server/local.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "setup": "node server/setup.mjs",
+    "reset-password": "node --env-file-if-exists=.env server/reset-password.mjs",
+    "build": "node -e \"console.log('Eskala: arquivos est\u00e1ticos prontos')\""
+  },
+  "dependencies": {
+    "pg": "8.16.3"
+  }
+}
