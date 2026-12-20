@@ -22,7 +22,23 @@ async function db(){
     types.setTypeParser(20,v=>{const n=Number(v);if(!Number.isSafeInteger(n))throw Error('Número fora do limite seguro');return n});
     const url=new URL(connection);
     if(!['postgres:','postgresql:'].includes(url.protocol))throw cfgError('URL PostgreSQL inválida.');
-    client ||= new Pool({connectionString:connection,max:2,connectionTimeoutMillis:10000,idleTimeoutMillis:10000});
+  for (const key of ['sslmode', 'sslcert', 'sslkey', 'sslrootcert', 'ssl']) {
+  url.searchParams.delete(key);
+}
+
+const ca = process.env.SUPABASE_CA_CERT;
+if (!ca) throw cfgError('Configure SUPABASE_CA_CERT na Vercel.');
+
+client ||= new Pool({
+  connectionString: url.toString(),
+  ssl: {
+    rejectUnauthorized: true,
+    ca: ca.replace(/\\n/g, '\n')
+  },
+  max: 2,
+  connectionTimeoutMillis: 10000,
+  idleTimeoutMillis: 10000
+});
   }else{
     if(process.env.VERCEL==='1'||process.env.NODE_ENV==='production')throw cfgError('Configure POSTGRES_URL na Vercel.');
     const data=path.resolve(process.env.DATA_DIR||path.join(root,'data'));mkdirSync(data,{recursive:true,mode:0o700});
