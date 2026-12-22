@@ -19,3 +19,8 @@
 /* Distinct reversible and destructive actions on the menu table. */
 .catalogActions{gap:6px;min-width:195px}.catalogActions .danger{white-space:nowrap}
 @media(max-width:700px){.catalogActions{min-width:156px}.catalogActions .small{min-height:36px}}
+
+.printSettings{display:flex;gap:16px;justify-content:space-between;align-items:center;flex-wrap:wrap}.printSettings>div:first-child{flex:1;min-width:190px}.printError{max-width:260px;white-space:normal;margin:6px 0 0}.pdvReceipt{overflow-wrap:anywhere}
+@media print{ @page{margin:4mm} body.printOrder .pdvReceipt{width:100%;max-width:74mm;margin:0 auto;font-size:11pt;overflow-wrap:anywhere} body.printOrder .pdvReceipt h2{font-size:13pt} body.printOrder .modalHead{display:none} body.printOrder #modalContent{padding:0} body.printOrder .pdvReceipt .lineItem{break-inside:avoid} }
+
+aside{overflow-y:auto;overscroll-behavior:contain} #navigation{flex-shrink:0}

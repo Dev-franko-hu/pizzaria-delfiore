@@ -11,3 +11,7 @@ html:has(dialog[open]){overflow:hidden}dialog{padding:0;border:0;color:inherit;b
 #storeNotice{margin:18px 0 0}.privacyText{white-space:pre-wrap}footer a{color:inherit;text-decoration:underline}button:disabled{opacity:.6;cursor:not-allowed}
 .ageCheck{display:flex!important;align-items:center;gap:10px;line-height:1.45}.ageCheck input{width:18px!important;min-width:18px;accent-color:#780d21}
 
+
+@media(min-width:701px) and (max-width:1050px){.account{gap:15px}.favoritesNav{white-space:nowrap}}
+
+@media(min-width:701px){.account{flex:none}.account .desktop{white-space:nowrap}.address{min-width:0}}

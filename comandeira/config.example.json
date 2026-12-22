@@ -1,0 +1,12 @@
+{
+  "site": "https://pizzaria-delfiore.vercel.app",
+  "token": "COLE_A_CHAVE_GERADA_NO_PAINEL",
+  "mode": "preview",
+  "columns": 48,
+  "pollSeconds": 5,
+  "previewDirectory": "./testes",
+  "printerName": "",
+  "printerHost": "",
+  "printerPort": 9100,
+  "cut": false
+}

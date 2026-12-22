@@ -3,8 +3,8 @@
 const pdvOrigins=['Balcão','Telefone','WhatsApp','Mesa'];
 const pdvMethods=['Balcão','Retirada','Entrega','Mesa'];
 const pdvFresh=()=>({origin:'Balcão',method:'Balcão',name:'',phone:'',cep:'',street:'',number:'',district:'',extra:'',reference:'',table:'',orderNote:'',coupon:'',payment:'',change:'',ageConfirmed:false,paymentConfirmed:false});
-let pdvDraft=pdvFresh(),pdvCart=[],pdvCategory='Todos',pdvSearch='',pdvQuote=null,pdvPending=null,pdvBusy=false,pdvAddresses=[],pdvResult=null;
-function pdvReset(){pdvDraft=pdvFresh();pdvCart=[];pdvCategory='Todos';pdvSearch='';pdvQuote=null;pdvPending=null;pdvBusy=false;pdvAddresses=[];pdvResult=null}
+let pdvDraft=pdvFresh(),pdvCart=[],pdvCategory='Todos',pdvSearch='',pdvQuote=null,pdvPending=null,pdvBusy=false,pdvAddresses=[],pdvResult=null,pdvFingerprint=null;
+function pdvReset(){pdvDraft=pdvFresh();pdvCart=[];pdvCategory='Todos';pdvSearch='';pdvQuote=null;pdvPending=null;pdvBusy=false;pdvAddresses=[];pdvResult=null;pdvFingerprint=null}
 const pdvNorm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 function pdvButton(action,title,id='',style=''){return '<button type="button" class="'+style+'" data-pdv="'+action+'" data-id="'+esc(id)+'">'+title+'</button>'}
 function pdvInvalidate(){pdvQuote=null;pdvDraft.paymentConfirmed=false}
@@ -67,12 +67,23 @@ function pdvConfigure(p){
 }
 function pdvRequest(){const {paymentConfirmed,...d}=pdvDraft;return {...d,change:d.change===''?0:cents(d.change),cart:pdvCart.map(({title,detail,unit,adultOnly,...l})=>l)}}
 function pdvReceipt(o){
- openModal('Comanda '+o.id,'<div class="pdvReceipt"><h2>'+esc(shop?.name||'Pizzaria Delfiore')+'</h2><p><b>'+esc(o.id)+' · '+esc(o.origin)+'</b><br>'+date(o.created)+'<br>'+esc(o.method)+(o.table?' · Mesa '+esc(o.table):'')+'</p><hr><p>'+esc(o.customer.name)+'<br>'+esc(o.customer.phone)+'</p>'+(o.address?'<p>'+esc([o.address.street,o.address.number,o.address.district,o.address.city,o.address.extra,o.address.cep,o.address.reference].filter(Boolean).join(' · '))+'</p>':'')+o.lines.map(l=>'<div class="lineItem"><div><b>'+l.qty+' × '+esc(l.name)+'</b><p>'+esc([l.detail,l.note].filter(Boolean).join(' · '))+'</p></div><b>'+money(l.total)+'</b></div>').join('')+(o.orderNote?'<p>Obs.: '+esc(o.orderNote)+'</p>':'')+'<div class="totalLine"><span>Entrega</span><b>'+money(o.fee)+'</b></div>'+ (o.discount?'<div class="totalLine"><span>Desconto</span><b>'+money(o.discount)+'</b></div>':'')+'<div class="totalLine total"><span>Total</span><b>'+money(o.total)+'</b></div><p>'+esc(pay[o.payment])+' · '+(o.paid?'Recebido':'A receber')+(o.change?' · Troco para '+money(o.change):'')+'</p></div><div class="formFooter">'+btn('print-order','Imprimir comanda',o.id,'primary')+'</div>');
+ openModal('Comanda '+o.id,'<div class="pdvReceipt"><h2>'+esc(shop?.name||'Pizzaria Delfiore')+'</h2><p><b>'+esc(o.id)+' · '+esc(o.origin||'Site')+'</b><br>'+date(o.created)+'<br>'+esc(o.method)+(o.table?' · Mesa '+esc(o.table):'')+'</p><p><b>'+esc(status[o.status]||o.statusLabel||'')+'</b></p><hr><p>'+esc(o.customer.name)+'<br>'+esc(o.customer.phone)+'</p>'+(o.address?'<p>'+esc([o.address.street,o.address.number,o.address.district,o.address.city,o.address.extra,o.address.cep,o.address.reference].filter(Boolean).join(' · '))+'</p>':'')+o.lines.map(l=>'<div class="lineItem"><div><b>'+l.qty+' × '+esc(l.name)+'</b><p>'+esc([l.detail,l.note].filter(Boolean).join(' · '))+'</p></div><b>'+money(l.total)+'</b></div>').join('')+(o.orderNote?'<p>Obs.: '+esc(o.orderNote)+'</p>':'')+'<div class="totalLine"><span>Subtotal</span><b>'+money(o.subtotal)+'</b></div><div class="totalLine"><span>Entrega</span><b>'+money(o.fee)+'</b></div>'+ (o.discount?'<div class="totalLine"><span>Desconto</span><b>'+money(o.discount)+'</b></div>':'')+'<div class="totalLine total"><span>Total</span><b>'+money(o.total)+'</b></div><p>'+esc(pay[o.payment])+' · '+(o.status==='canceled'?'CANCELADO — NÃO PREPARAR':o.paid?'Recebido':'A receber')+(o.change?' · Troco para '+money(o.change):'')+'</p></div><div class="formFooter">'+btn('print-order','Imprimir comanda',o.id,'primary')+(o.status!=='canceled'?btn('print-queue-order','Enviar à comandeira',o.id):'')+'</div>');
+}
+const pdvCanonical=v=>Array.isArray(v)?v.map(pdvCanonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().filter(k=>v[k]!==undefined).map(k=>[k,pdvCanonical(v[k])])):v;
+const pdvPendingKey='delfiore-pdv-pending';
+function pdvStored(){try{return JSON.parse(sessionStorage.getItem(pdvPendingKey))}catch{return null}}
+function pdvStore(v){try{v?sessionStorage.setItem(pdvPendingKey,JSON.stringify(v)):sessionStorage.removeItem(pdvPendingKey)}catch{}}
+async function pdvPrepareRequest(b){
+ const normalized=pdvCanonical(b);
+ const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(normalized)))),n=>n.toString(16).padStart(2,'0')).join('');
+ const saved=pdvStored(),recent=saved&&typeof saved.requestId==='string'&&Date.now()-saved.at<86400000;
+ if(recent&&saved.fingerprint!==fingerprint&&!confirm('Existe uma venda anterior sem confirmação. Consulte a aba Pedidos antes de registrar outra venda. Continuar com uma venda diferente?'))return null;
+ pdvFingerprint=fingerprint;return {...normalized,requestId:recent&&saved.fingerprint===fingerprint?saved.requestId:crypto.randomUUID()};
 }
 async function pdvSend(){
- if(!pdvPending||pdvBusy)return;pdvBusy=true;pdvLock();
- try{const o=await api('pdv/orders',pdvPending);pdvReset();pdvResult=o;pdvRefresh();toast('Pedido registrado: '+o.id);if(view==='pdv')pdvReceipt(o)}
- catch(e){if(e.status&&e.status>=400&&e.status<500&&e.status!==408&&e.status!==429){pdvPending=null;pdvInvalidate()}toast(e.message,true)}
+ if(!pdvPending||pdvBusy)return;pdvBusy=true;pdvLock();pdvStore({fingerprint:pdvFingerprint,requestId:pdvPending.requestId,at:Date.now()});
+ try{const o=await api('pdv/orders',pdvPending);pdvStore(null);pdvReset();pdvResult=o;pdvRefresh();toast('Pedido registrado: '+o.id);if(view==='pdv')pdvReceipt(o)}
+ catch(e){if([400,409,422].includes(e.status)){pdvStore(null);pdvPending=null;pdvInvalidate()}toast(e.message,true)}
  finally{pdvBusy=false;pdvRefresh()}
 }
 document.addEventListener('input',e=>{
@@ -112,7 +123,7 @@ document.addEventListener('click',async e=>{
  case 'lookup':{pdvBusy=true;pdvLock();try{const r=await api('pdv/customer',{phone:pdvDraft.phone});if(r.name)pdvDraft.name=r.name;pdvAddresses=r.addresses;pdvInvalidate();toast(r.name?'Cliente localizado. Selecione o endereço, se necessário.':'Sem pedidos anteriores. Cadastre os dados.')}finally{pdvBusy=false;pdvRefresh()}break}
  case 'clear':if(!pdvCart.length||confirm('Limpar o pedido em edição?')){pdvReset();pdvRefresh()}break;
  case 'review':{if(!pdvCart.length)throw Error('Adicione itens ao pedido.');pdvBusy=true;pdvLock();try{pdvQuote=await api('pdv/quote',pdvRequest());pdvDraft.paymentConfirmed=false}finally{pdvBusy=false;pdvRefresh()}break}
- case 'finish':if(!pdvQuote)return;pdvPending={...pdvRequest(),expectedTotal:pdvQuote.total,requestId:crypto.randomUUID(),paymentConfirmed:pdvDraft.paymentConfirmed};await pdvSend();break;
+ case 'finish':if(!pdvQuote)return;pdvBusy=true;pdvLock();try{pdvPending=await pdvPrepareRequest({...pdvRequest(),expectedTotal:pdvQuote.total,paymentConfirmed:pdvDraft.paymentConfirmed})}finally{pdvBusy=false;pdvLock()}if(pdvPending)await pdvSend();break;
  case 'retry':await pdvSend();break;
  case 'receipt':if(pdvResult)pdvReceipt(pdvResult);break;
  case 'orders':navigate('orders');break;
