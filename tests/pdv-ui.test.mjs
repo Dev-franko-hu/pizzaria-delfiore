@@ -17,6 +17,8 @@ test('PDV: lógica de interface, catálogo real, campos de entrega, orçamento e
  evalJS("pdvConfigure(catalog.items.find(x=>x.name==='Suco de laranja'));");assert.equal(evalJS('pdvCart.length'),1);assert.equal(evalJS('pdvCart[0].id'),113);
  evalJS("pdvDraft.origin='Telefone';pdvDraft.method='Entrega';pdvDraft.district='Centro';pdvDraft.street='Rua <Teste>';pdvDraft.number='100';pdvDraft.phone='11999990000';pdvDraft.name='Cliente teste';pdvDraft.payment='cash';pdvDraft.change='50';");
  html=evalJS('pdvView()');assert.match(html,/name="street"/);assert.match(html,/name="cep"/);assert.match(html,/name="reference"/);assert.match(html,/Rua &#60;Teste&#62;/);assert.match(html,/Centro/);assert.match(html,/Total estimado/);
+ assert.equal(evalJS("Object.hasOwn(labels,'inventory')"),false);assert.doesNotMatch(fs.readFileSync('public/admin.html','utf8'),/data-view="inventory"/);
+ evalJS("state={stats:{received:0,orders:0,pending:0,balance:0,sales:0,unpaid:0,expense:0},orders:[]};");const overviewHTML=evalJS('overview()');assert.doesNotMatch(overviewHTML,/Estoque|estoque/);assert.match(overviewHTML,/Origem dos pedidos/);
  const req=JSON.parse(evalJS('JSON.stringify(pdvRequest())'));assert.equal(req.cart[0].id,113);assert.equal(req.change,5000);assert.equal(req.street,'Rua <Teste>');assert.equal('unit'in req.cart[0],false);assert.equal('paymentConfirmed'in req,false);
  evalJS("pdvQuote={subtotal:1100,fee:600,discount:0,total:1700,lines:[{total:1100}]};");assert.match(evalJS('pdvConfirmation()'),/Registrar pedido/);assert.match(evalJS('pdvTotals()'),/Total confirmado/);
  evalJS("pdvDraft.paymentConfirmed=true;pdvInvalidate();");assert.equal(evalJS('pdvDraft.paymentConfirmed'),false);assert.match(evalJS('pdvConfirmation()'),/Validar e revisar total/);

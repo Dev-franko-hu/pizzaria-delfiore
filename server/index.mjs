@@ -48,26 +48,18 @@ function ensureBrand(){
   return brandReady;
 }
 
-const skuItem=id=>'item:'+id, skuFlavor=(t,s,i)=>'pizza:'+t+':'+s+':'+i;
-async function stockDefs(c){
-  c=c||await catalog();
-  const out=c.items.filter(p=>!p.type&&!p.archived).map(p=>({sku:skuItem(p.id),label:p.name,unit:'unidade'}));
-  for(const t of ['s','d'])for(const [i,f] of (t==='s'?c.savory:c.sweet).entries())if(!f[5])for(const s of (t==='s'?['grande','broto','mini','calzone']:['grande','broto']))if(s!=='mini'||[0,19,6,4,37,2,46,14,33,54].includes(i))out.push({sku:skuFlavor(t,s,i),label:f[0]+' · '+sizeLabels[s],unit:['grande','broto'].includes(s)?'meia pizza':'unidade'});
-  return out;
-}
 async function publicCatalog(){
-  const c=await catalog();for(const p of c.items)if(p.type&&p.flavor==null&&p.size!=='mini'){const prices=(p.type==='s'?c.savory:c.sweet).filter(f=>!f[5]).map(f=>f[p.size==='broto'?3:2]);if(prices.length)p.price=Math.min(...prices)}return {...c,stock:(await all('SELECT sku,qty FROM inventory WHERE sku NOT LIKE ?', 'manual:%')).map(x=>({...x,qty:Math.min(2,x.qty)}))};
+  const c=await catalog();for(const p of c.items)if(p.type&&p.flavor==null&&p.size!=='mini'){const prices=(p.type==='s'?c.savory:c.sweet).filter(f=>!f[5]).map(f=>f[p.size==='broto'?3:2]);if(prices.length)p.price=Math.min(...prices)}return {...c,stock:[]};
 }
 async function publicSettings(){
   const s=await settings();return {name:s.name,acceptingOrders:s.acceptingOrders,delivery:s.delivery,pickup:s.pickup,address:s.address,phone:s.phone,hours:s.hours,deliveryEta:s.deliveryEta,pickupEta:s.pickupEta,city:s.city,zones:s.zones,minimum:s.minimum,payments:s.payments.filter(p=>p!=='pix'||s.pixKey),privacy:s.privacy};
 }
-function stockAdd(map,sku,q){map[sku]=(map[sku]||0)+q}
 async function orderQuote(body,staff=false){
   const c=await catalog(),s=await settings();
   check(staff||s.acceptingOrders,'A pizzaria está fechada para novos pedidos.',409);
   check(body&&typeof body==='object','Pedido inválido.');
   const source=arr(body.cart,50);check(source.length>0,'Sacola vazia.');
-  let subtotal=0;const demand=Object.create(null);
+  let subtotal=0;
   const lines=source.map(i=>{
     const id=int(i.id,'Produto',0,c.items.length-1);const p=c.items[id];
     check(p&&p.id===id&&!p.archived,'Produto indisponível.',409);if(p.adultOnly)check(body.ageConfirmed===true,'Confirme que você tem 18 anos ou mais para pedir este produto.');
@@ -79,18 +71,16 @@ async function orderQuote(body,staff=false){
       const prices=fs.map(j=>{int(j,'Sabor',0,f.length-1);check(!f[j][5],'Sabor indisponível.',409);if(size==='mini')check([0,19,6,4,37,2,46,14,33,54].includes(j),'Sabor não disponível para mini pizza.');return size==='mini'?cents(p.price):cents(f[j][size==='broto'?3:2])});
       const bi=int(i.border??0,'Borda',0,c.borders.length-1);check(!c.borders[bi][2],'Borda indisponível.',409);check(bi===0||(max===2&&!(p.type==='d'&&size==='grande')),'Borda não disponível para este tamanho.');
       unit=Math.max(...prices)+cents(c.borders[bi][1]);flavorNames=fs.map(j=>f[j][0]);name=sizeLabels[size]+' · '+flavorNames.join(' / ');detail=c.borders[bi][0];
-      for(const j of fs)stockAdd(demand,skuFlavor(p.type,size,j),qty*(max===2&&fs.length===1?2:1));shape={size,flavors:fs,border:bi};
+      shape={size,flavors:fs,border:bi};
     }else{
       const opts=p.options||[], choice=int(i.choice??0,'Opção',0,Math.max(0,opts.length-1));
       const extra=i.extra??0;const allowed=p.name==='Pastel salgado'?[0,5]:p.name==='Suco de polpa'?[0,1]:[0];check(allowed.includes(extra),'Adicional inválido.');
-      unit+=cents(opts[choice]?.[1]||0)+cents(extra);detail=[opts[choice]?.[0],extra===5?'Catupiry original':extra===1?'Com leite':''].filter(Boolean).join(' · ');stockAdd(demand,skuItem(id),qty);shape={choice,extra};
+      unit+=cents(opts[choice]?.[1]||0)+cents(extra);detail=[opts[choice]?.[0],extra===5?'Catupiry original':extra===1?'Com leite':''].filter(Boolean).join(' · ');shape={choice,extra};
     }
     subtotal+=unit*qty;check(subtotal<=10000000,'Valor do pedido acima do limite.');
     return {id,qty,name,detail,note,unit,total:unit*qty,...shape};
   });
   check((staff&&body.method!=='Entrega')||subtotal>=s.minimum,'Pedido mínimo de '+(s.minimum/100).toFixed(2).replace('.',',')+' reais.');
-  const demandKeys=Object.keys(demand),tracked=Object.create(null);
-  if(demandKeys.length){const records=await all('SELECT sku,qty FROM inventory WHERE sku IN ('+demandKeys.map(()=>'?').join(',')+')',...demandKeys);for(const r of records){check(r.qty>=demand[r.sku],'Estoque insuficiente para um dos itens. Atualize a sacola.',409);tracked[r.sku]=demand[r.sku]}}
   const method=body.method;check((staff?['Entrega','Retirada','Balcão','Mesa']:['Entrega','Retirada']).includes(method),'Escolha o tipo de atendimento.');
   const origin=staff?body.origin:'Site';
   check(!staff||['Balcão','Telefone','WhatsApp','Mesa'].includes(origin),'Origem inválida.');
@@ -118,7 +108,7 @@ async function orderQuote(body,staff=false){
   const total=subtotal+fee-discount;
   const change=payment==='cash'&&body.change!==''&&body.change!=null?int(body.change,'Troco',0,10000000):0;
   check(!change||change>=total,'Valor para troco menor que o total.');
-  return {lines,subtotal,fee,discount,total,method,customer,address,payment,change,coupon:code,demand,tracked,origin,table,orderNote};
+  return {lines,subtotal,fee,discount,total,method,customer,address,payment,change,coupon:code,origin,table,orderNote};
 }
 function orderOut(row,admin=false){
   const p=JSON.parse(row.payload);
@@ -136,14 +126,9 @@ async function makeOrder(body,staff=false){
     if(existing){check(existing.request_hash===requestHash,'Identificador já utilizado com outro pedido.',409);return {...orderOut(existing,staff),token:existing.token,reused:true}}
     const q=await orderQuote(body,staff);check(int(body.expectedTotal,'Total informado',0,10000000)===q.total,'Preço alterado. Revise o pedido novamente.',409);
     const id='E'+randomBytes(5).toString('hex').toUpperCase(), token=randomBytes(32).toString('hex'), timestamp=now(),reserved={};
-    const statements=[];
-    for(const [sku,qty] of Object.entries(q.tracked)){
-      statements.push(['UPDATE inventory SET qty=qty-? WHERE sku=?',qty,sku],['INSERT INTO movements(sku,delta,reason,created,order_id) VALUES(?,?,?,?,?)',sku,-qty,'Reserva do pedido',timestamp,id]);reserved[sku]=qty;
-    }
-    await runBatch(statements);
     const paid=staff&&body.paymentConfirmed===true?1:0;
     const s=await settings(),p={...q,reserved,history:[{status:'new',at:timestamp}],notes:'',pixKey:s.pixKey,pixName:s.pixName,pickupAddress:s.address};
-    delete p.demand;delete p.tracked;p.ageConfirmed=body.ageConfirmed===true;
+    p.ageConfirmed=body.ageConfirmed===true;
     await run('INSERT INTO orders(id,token,request_id,request_hash,status,payment,paid,total,created,updated,payload) VALUES(?,?,?,?,?,?,?,?,?,?,?)',id,token,requestId,requestHash,'new',q.payment,paid,q.total,timestamp,timestamp,JSON.stringify(p));
     if(paid&&q.total)await run('INSERT INTO ledger(kind,amount,label,method,order_id,created) VALUES(?,?,?,?,?,?)','sale',q.total,'Recebimento PDV '+id,q.payment,id,timestamp);
     await event(staff?'pedido PDV criado':'pedido criado',id);return {...orderOut(await get('SELECT * FROM orders WHERE id=?',id),staff),token};
@@ -159,6 +144,7 @@ async function alterOrder(id,body){
       if(target==='completed')check(paid||row.total===0,'Confirme o recebimento antes de concluir o pedido.',409);
       if(target==='canceled'){
         if(paid){check(body.refundConfirmed===true,'Confirme a devolução manual do valor recebido antes de cancelar.',409);if(row.total)await run('INSERT INTO ledger(kind,amount,label,method,order_id,created) VALUES(?,?,?,?,?,?)','refund',row.total,'Estorno manual de '+id,row.payment,id,timestamp);paid=0}
+        // Only orders from before stock retirement can have legacy reservations.
         await runBatch(Object.entries(p.reserved||{}).flatMap(([sku,qty])=>[['UPDATE inventory SET qty=qty+? WHERE sku=?',qty,sku],['INSERT INTO movements(sku,delta,reason,created,order_id) VALUES(?,?,?,?,?)',sku,qty,'Cancelamento: devolução ao estoque',timestamp,id]]));
       }
       status=target;p.history.push({status,at:timestamp});
@@ -214,20 +200,6 @@ async function editCatalog(b){
     await write('catalog',c);await event('cardápio alterado',b.kind);return c;
   });
 }
-async function inventoryAdjust(b){
-  return tx(async()=>{
-    let sku=b.sku,def;
-    if(b.createManual===true){sku='manual:'+randomUUID();def={sku,label:str(b.label,'Insumo',100,1),unit:str(b.unit,'Unidade',50,1)}}
-    else {check(typeof sku==='string','Código inválido.');def=await get('SELECT * FROM inventory WHERE sku=?',sku)||(await stockDefs()).find(x=>x.sku===sku)}
-    check(def,'Item de estoque não encontrado.');
-    const r=await get('SELECT * FROM inventory WHERE sku=?',sku),delta=int(b.delta,'Movimento',-100000,100000),min=int(b.min??r?.min??0,'Estoque mínimo',0,100000),result=(r?.qty||0)+delta;
-    check(result>=0&&result<=1000000,'Saldo de estoque inválido.');
-    if(!r)await run('INSERT INTO inventory(sku,label,qty,min,unit) VALUES(?,?,?,?,?)',sku,def.label,result,min,def.unit);
-    else await run('UPDATE inventory SET qty=?,min=? WHERE sku=?',result,min,sku);
-    if(delta)await run('INSERT INTO movements(sku,delta,reason,created) VALUES(?,?,?,?)',sku,delta,str(b.reason,'Motivo',150,1),now());
-    await event('estoque ajustado',sku);return {sku,qty:result};
-  })
-}
 async function couponSave(b){
  return tx(async()=>{
   const code=str(b.code,'Código',32,2).toUpperCase();check(/^[A-Z0-9_-]+$/.test(code),'Use letras, números, hífen ou sublinhado.');
@@ -245,9 +217,8 @@ async function overview(u){
   const ledger=await all("SELECT * FROM ledger WHERE "+localDateSQL+" BETWEEN ? AND ? ORDER BY id DESC LIMIT 10000",from,to);
   const stats=await get("SELECT COUNT(*) orders,COALESCE(SUM(CASE WHEN status<>'canceled' THEN total ELSE 0 END),0) sales,COALESCE(SUM(CASE WHEN status NOT IN ('completed','canceled') THEN 1 ELSE 0 END),0) pending,COALESCE(SUM(CASE WHEN paid=0 AND status<>'canceled' THEN total ELSE 0 END),0) unpaid FROM orders WHERE "+localDateSQL+" BETWEEN ? AND ?",from,to);
   const sums=await get("SELECT COALESCE(SUM(CASE WHEN kind IN ('sale','income') THEN amount ELSE 0 END),0) income,COALESCE(SUM(CASE WHEN kind IN ('expense','refund') THEN amount ELSE 0 END),0) expense,COALESCE(SUM(CASE WHEN kind='sale' THEN amount ELSE 0 END),0) received FROM ledger WHERE "+localDateSQL+" BETWEEN ? AND ?",from,to);
-  const stock=await all('SELECT * FROM inventory ORDER BY label');
   const audit=await all('SELECT * FROM audit ORDER BY id DESC LIMIT 100');
-  return {orders,ledger,stats:{...stats,...sums,balance:sums.income-sums.expense,lowStock:stock.filter(x=>x.qty<=x.min).length},stock,audit,from,to};
+  return {orders,ledger,stats:{...stats,...sums,balance:sums.income-sums.expense,lowStock:0},stock:[],audit,from,to};
 }
 const mime={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.webp':'image/webp','.png':'image/png','.svg':'image/svg+xml','.ico':'image/x-icon','.ttf':'font/ttf','.json':'application/json'};
 const json=(res,status,value)=>{let payload=JSON.stringify(value);if(Buffer.byteLength(payload)>4000000){status=413;payload=JSON.stringify({error:'Resultado muito grande. Consulte um período menor.'})}res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(payload)};
@@ -289,7 +260,7 @@ export async function handler(req,res){
     if(p.startsWith('/api/')||p==='/health'||p.startsWith('/media/')){await ensureInitialized();await ensureBrand()}
     if(p==='/health'&&m==='GET'){await get('SELECT 1');return json(res,200,{ok:true})}
     if(p==='/api/menu'&&m==='GET')return json(res,200,{catalog:await publicCatalog(),settings:await publicSettings()});
-    if(p==='/api/quote'&&m==='POST'){await limit('quote:'+clientKey(req),300,60000);const q=await orderQuote(await body(req));delete q.demand;delete q.tracked;delete q.customer;delete q.address;return json(res,200,q)}
+    if(p==='/api/quote'&&m==='POST'){await limit('quote:'+clientKey(req),300,60000);const q=await orderQuote(await body(req));delete q.customer;delete q.address;return json(res,200,q)}
     if(p==='/api/orders'&&m==='POST'){await limit('orders:'+clientKey(req),120,60000);return json(res,201,await makeOrder(await body(req)))}
     if(p==='/api/track'&&m==='POST'){await limit('track:'+clientKey(req),300,60000);const t=(await body(req)).token||'';check(typeof t==='string'&&/^[a-f0-9]{64}$/.test(t),'Pedido não encontrado.',404);const o=await get('SELECT * FROM orders WHERE token=?',t);check(o,'Pedido não encontrado.',404);return json(res,200,orderOut(o))}
     if(p==='/api/admin/login'&&m==='POST'){
@@ -300,7 +271,7 @@ export async function handler(req,res){
     if(p.startsWith('/api/admin/')){
       const token=await requireAdmin(req);
       if(p==='/api/admin/session'&&m==='GET')return json(res,200,{ok:true});
-      if(p==='/api/admin/pdv/quote'&&m==='POST'){const q=await orderQuote(await body(req),true);delete q.demand;delete q.tracked;return json(res,200,q)}
+      if(p==='/api/admin/pdv/quote'&&m==='POST'){const q=await orderQuote(await body(req),true);return json(res,200,q)}
       if(p==='/api/admin/pdv/orders'&&m==='POST')return json(res,201,await makeOrder(await body(req),true));
       if(p==='/api/admin/pdv/customer'&&m==='POST'){
         const b=await body(req), phone=str(b.phone,'Telefone',25,8).replace(/\D/g,'');
@@ -320,8 +291,8 @@ export async function handler(req,res){
       if(p==='/api/admin/settings'&&m==='POST')return json(res,200,await updateSettings(await body(req)));
       if(p==='/api/admin/catalog'&&m==='GET')return json(res,200,await catalog());
       if(p==='/api/admin/catalog'&&m==='POST')return json(res,200,await editCatalog(await body(req)));
-      if(p==='/api/admin/inventory'&&m==='GET')return json(res,200,{inventory:await all('SELECT * FROM inventory ORDER BY label'),defs:await stockDefs(),movements:await all('SELECT m.*,i.label FROM movements m JOIN inventory i ON i.sku=m.sku ORDER BY m.id DESC LIMIT 500')});
-      if(p==='/api/admin/inventory'&&m==='POST')return json(res,200,await inventoryAdjust(await body(req)));
+      if(p==='/api/admin/inventory'&&m==='GET')return json(res,200,{inventory:await all('SELECT * FROM inventory ORDER BY label'),defs:[],movements:await all('SELECT m.*,i.label FROM movements m JOIN inventory i ON i.sku=m.sku ORDER BY m.id DESC LIMIT 500')});
+      if(p==='/api/admin/inventory'&&m==='POST')fail('Controle de estoque desativado.',410);
       if(p==='/api/admin/coupons'&&m==='GET')return json(res,200,await all("SELECT c.*,(SELECT COUNT(*) FROM orders WHERE status<>'canceled' AND json_extract(payload,'$.coupon')=c.code) uses FROM coupons c ORDER BY c.code"));
       if(p==='/api/admin/coupons'&&m==='POST'){await couponSave(await body(req));return json(res,200,{ok:true})}
       if(p==='/api/admin/ledger'&&m==='POST'){const b=await body(req);check(['income','expense'].includes(b.kind),'Tipo inválido.');const amount=int(b.amount,'Valor',1,100000000),label=str(b.label,'Descrição',200,1),method=str(b.method,'Forma',80,1);await tx(async()=>{await run('INSERT INTO ledger(kind,amount,label,method,created) VALUES(?,?,?,?,?)',b.kind,amount,label,method,now());await event('lançamento financeiro',label)});return json(res,200,{ok:true})}

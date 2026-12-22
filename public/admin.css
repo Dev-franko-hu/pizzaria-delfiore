@@ -13,7 +13,5 @@
 @media(max-width:1100px){.pdvLayout{grid-template-columns:1fr}.pdvProducts{max-height:43vh}}@media(max-width:480px){.pdvProducts{grid-template-columns:repeat(2,minmax(0,1fr))}.pdvProduct{min-height:116px}.pdvLine{align-items:flex-start}.pdvLookup{flex-wrap:wrap}}
 @media(max-width:480px){.pdvLine{flex-wrap:wrap}.pdvQty{margin-left:auto}}
 
-/* Marca compacta para o painel e a tela de acesso. */
-.adminWordmark{display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--wine);line-height:1;width:100%;margin:3px 0 21px}.adminWordmark span{font-size:10px;font-weight:800;letter-spacing:.32em}.adminWordmark strong{font-family:Georgia,"Times New Roman",serif;font-weight:700;font-style:italic;font-size:46px;letter-spacing:-.065em;line-height:1.12}.adminWordmark i{height:3px;width:112px;margin-top:1px;border-radius:100%;background:#d22639}
-.brandMonogram{display:grid;place-items:center;width:46px;height:46px;flex:0 0 46px;border-radius:12px;background:#fff;color:#790f26;font:italic 700 35px/1 Georgia,serif}.brand b{font-size:16px;letter-spacing:.04em}.brand>div{min-width:0}.brand small{font-size:9px}
+.brand b{font-size:16px;letter-spacing:.04em}.brand>div{min-width:0}.brand small{font-size:9px}
 .printBrand{display:none}@media print{body.printOrder .printBrand{display:block;text-align:center;margin:0 0 14px}}

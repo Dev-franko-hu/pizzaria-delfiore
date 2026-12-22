@@ -11,10 +11,3 @@ html:has(dialog[open]){overflow:hidden}dialog{padding:0;border:0;color:inherit;b
 #storeNotice{margin:18px 0 0}.privacyText{white-space:pre-wrap}footer a{color:inherit;text-decoration:underline}button:disabled{opacity:.6;cursor:not-allowed}
 .ageCheck{display:flex!important;align-items:center;gap:10px;line-height:1.45}.ageCheck input{width:18px!important;min-width:18px;accent-color:#780d21}
 
-/* Identidade tipográfica Delfiore — sem imagem externa ou logotipo antigo. */
-.brandWordmark{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;color:inherit;line-height:1;padding:10px 0;white-space:nowrap}
-.brandWordmark .brandKicker{font-size:clamp(11px,1.3vw,17px);font-weight:700;letter-spacing:.34em;margin-left:.34em}
-.brandWordmark .brandName{font-family:Georgia,"Times New Roman",serif;font-weight:700;font-style:italic;letter-spacing:-.065em;font-size:clamp(42px,6vw,78px);line-height:1.05;text-shadow:0 2px 16px #16000833}
-.brandWordmark .brandRule{display:block;width:77%;height:4px;border-radius:100%;background:#f44249;margin-top:5px}
-.compactWordmark .brandKicker{font-size:9px}.compactWordmark .brandName{font-size:36px}.compactWordmark .brandRule{height:3px}
-@media(max-width:700px){.hero .brandWordmark{padding:0}.hero .brandWordmark .brandName{font-size:clamp(41px,11vw,62px)}.hero .brandWordmark .brandKicker{font-size:11px}}

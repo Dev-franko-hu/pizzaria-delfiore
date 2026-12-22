@@ -1,0 +1,11 @@
+/* Logo oficial fornecida pelo cliente, sem retocar o arquivo original.
+   A janela quadrada mostra o emblema (x=4, y=35, largura=196) e oculta
+   somente as bordas externas e a faixa vazia do arquivo 221 x 276. */
+.officialLogo{--logo-width:120px;position:relative;display:inline-block;vertical-align:middle;width:var(--logo-width);aspect-ratio:1/1;overflow:hidden;border-radius:24%;background:#fff;flex:none;isolation:isolate;line-height:0}
+.officialLogo>img{position:absolute;display:block;width:112.7551%!important;height:auto!important;max-width:none!important;left:-2.0408%;top:-17.8571%;mix-blend-mode:normal!important;object-fit:fill;border-radius:0!important;background:none!important}
+.heroLogo{--logo-width:clamp(146px,14vw,186px);box-shadow:0 5px 23px #20040e66}
+.footerLogo{--logo-width:84px}
+.trackingLogo{--logo-width:126px}
+.loginLogo{--logo-width:134px;margin:0 auto 16px;display:block}
+.sidebarLogo{--logo-width:48px;flex:0 0 48px;border-radius:24%}
+@media(max-width:700px){.heroLogo{--logo-width:clamp(102px,29vw,124px)}.hero .brand{padding-top:18px}.footerLogo{--logo-width:78px}}
