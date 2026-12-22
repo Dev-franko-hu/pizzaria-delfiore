@@ -24,6 +24,28 @@ const methodLabels={'pix':'Pix manual','card-credit':'Cartão de crédito na ent
 const statusLabels={new:'Recebido',accepted:'Aceito',preparing:'Em preparo',ready:'Pronto',out:'Saiu para entrega',completed:'Concluído',canceled:'Cancelado'};
 const sizeLabels={grande:'Pizza grande',broto:'Pizza broto',mini:'Mini pizza',calzone:'Calzone'};
 const catalog=()=>read('catalog'), settings=()=>read('settings');
+const BRAND_NAME='Pizzaria Adelfiori';
+let brandReady;
+async function initBrand(){
+  if(await read('brand_adelfiori_v1'))return;
+  await tx(async()=>{
+    if(await read('brand_adelfiori_v1'))return;
+    const s=await settings(),c=await catalog();
+    if(!s||!c)throw Error('Configurações ou cardápio ausentes.');
+    if(s.name!==BRAND_NAME){s.name=BRAND_NAME;await write('settings',s)}
+    let changed=false;
+    for(const list of [c.savory,c.sweet])for(const f of list){if(f[0]==='Especial Eskala'){f[0]='Especial Adelfiori';changed=true}}
+    for(const p of c.items){if(p.name==='Especial Eskala'){p.name='Especial Adelfiori';changed=true}}
+    if(changed)await write('catalog',c);
+    await write('brand_adelfiori_v1',true);
+    await event('identidade atualizada',BRAND_NAME);
+  });
+}
+function ensureBrand(){
+  if(!brandReady)brandReady=initBrand().catch(e=>{brandReady=undefined;throw e});
+  return brandReady;
+}
+
 const skuItem=id=>'item:'+id, skuFlavor=(t,s,i)=>'pizza:'+t+':'+s+':'+i;
 async function stockDefs(c){
   c=c||await catalog();
@@ -38,9 +60,9 @@ async function publicSettings(){
   const s=await settings();return {name:s.name,acceptingOrders:s.acceptingOrders,delivery:s.delivery,pickup:s.pickup,address:s.address,phone:s.phone,hours:s.hours,deliveryEta:s.deliveryEta,pickupEta:s.pickupEta,city:s.city,zones:s.zones,minimum:s.minimum,payments:s.payments.filter(p=>p!=='pix'||s.pixKey),privacy:s.privacy};
 }
 function stockAdd(map,sku,q){map[sku]=(map[sku]||0)+q}
-async function orderQuote(body){
+async function orderQuote(body,staff=false){
   const c=await catalog(),s=await settings();
-  check(s.acceptingOrders,'A pizzaria está fechada para novos pedidos.',409);
+  check(staff||s.acceptingOrders,'A pizzaria está fechada para novos pedidos.',409);
   check(body&&typeof body==='object','Pedido inválido.');
   const source=arr(body.cart,50);check(source.length>0,'Sacola vazia.');
   let subtotal=0;const demand=Object.create(null);
@@ -64,18 +86,24 @@ async function orderQuote(body){
     subtotal+=unit*qty;check(subtotal<=10000000,'Valor do pedido acima do limite.');
     return {id,qty,name,detail,note,unit,total:unit*qty,...shape};
   });
-  check(subtotal>=s.minimum,'Pedido mínimo de '+(s.minimum/100).toFixed(2).replace('.',',')+' reais.');
+  check((staff&&body.method!=='Entrega')||subtotal>=s.minimum,'Pedido mínimo de '+(s.minimum/100).toFixed(2).replace('.',',')+' reais.');
   const demandKeys=Object.keys(demand),tracked=Object.create(null);
   if(demandKeys.length){const records=await all('SELECT sku,qty FROM inventory WHERE sku IN ('+demandKeys.map(()=>'?').join(',')+')',...demandKeys);for(const r of records){check(r.qty>=demand[r.sku],'Estoque insuficiente para um dos itens. Atualize a sacola.',409);tracked[r.sku]=demand[r.sku]}}
-  const method=body.method;check(['Entrega','Retirada'].includes(method),'Escolha entrega ou retirada.');
-  const customer={name:str(body.name,'Nome',100,2),phone:str(body.phone,'Telefone',25,8).replace(/\D/g,'')};
-  check(customer.phone.length>=10&&customer.phone.length<=13,'Informe o telefone com DDD.');
+  const method=body.method;check((staff?['Entrega','Retirada','Balcão','Mesa']:['Entrega','Retirada']).includes(method),'Escolha o tipo de atendimento.');
+  const origin=staff?body.origin:'Site';
+  check(!staff||['Balcão','Telefone','WhatsApp','Mesa'].includes(origin),'Origem inválida.');
+  const anonymous=staff&&['Balcão','Mesa'].includes(origin)&&method!=='Entrega';
+  const customer={name:str(body.name??'','Nome',100,anonymous?0:2)||'Consumidor de balcão',phone:str(body.phone??'','Telefone',25).replace(/\D/g,'')};
+  check((anonymous&&!customer.phone)||(customer.phone.length>=10&&customer.phone.length<=13),'Informe o telefone com DDD.');
   let address=null,fee=0;
   if(method==='Entrega'){
     check(s.delivery,'Entrega indisponível.',409);const district=str(body.district,'Bairro',100,1);
     const zone=s.zones.find(z=>norm(z.name)===norm(district));check(zone,'Bairro não atendido. Escolha uma região disponível.');
     address={street:str(body.street,'Rua',150,2),number:str(body.number,'Número',30,1),district:zone.name,city:s.city,extra:str(body.extra??'','Complemento',150)};fee=zone.fee;
-  }else check(s.pickup,'Retirada indisponível.',409);
+    if(staff){const cep=str(body.cep??'','CEP',9).replace(/\D/g,'');check(!cep||cep.length===8,'CEP inválido.');address.cep=cep;address.reference=str(body.reference??'','Referência',150);}
+  }else if(!staff)check(s.pickup,'Retirada indisponível.',409);
+  const table=staff&&method==='Mesa'?str(body.table??'','Mesa',30,1):'';
+  const orderNote=staff?str(body.orderNote??'','Observação geral',500):'';
   const payment=body.payment;check(s.payments.includes(payment)&&methodLabels[payment]&&(payment!=='pix'||s.pixKey),'Forma de pagamento indisponível.');
   const code=str(body.coupon??'','Cupom',32).toUpperCase();let discount=0;
   if(code){
@@ -88,33 +116,35 @@ async function orderQuote(body){
   const total=subtotal+fee-discount;
   const change=payment==='cash'&&body.change!==''&&body.change!=null?int(body.change,'Troco',0,10000000):0;
   check(!change||change>=total,'Valor para troco menor que o total.');
-  return {lines,subtotal,fee,discount,total,method,customer,address,payment,change,coupon:code,demand,tracked};
+  return {lines,subtotal,fee,discount,total,method,customer,address,payment,change,coupon:code,demand,tracked,origin,table,orderNote};
 }
 function orderOut(row,admin=false){
   const p=JSON.parse(row.payload);
   const clean={id:row.id,status:row.status,statusLabel:statusLabels[row.status],payment:row.payment,paymentLabel:methodLabels[row.payment],paid:!!row.paid,created:row.created,updated:row.updated,lines:p.lines,subtotal:p.subtotal,fee:p.fee,discount:p.discount,total:row.total,method:p.method,coupon:p.coupon,history:p.history||[]};
-  if(admin)return {...clean,customer:p.customer,address:p.address,change:p.change,notes:p.notes||'',ageConfirmed:!!p.ageConfirmed,reserved:p.reserved||{},token:row.token};
+  if(admin)return {...clean,origin:p.origin||'Site',table:p.table||'',orderNote:p.orderNote||'',customer:p.customer,address:p.address,change:p.change,notes:p.notes||'',ageConfirmed:!!p.ageConfirmed,reserved:p.reserved||{},token:row.token};
   if(row.payment==='pix'&&!row.paid&&row.status!=='canceled'){clean.pixKey=p.pixKey;clean.pixName=p.pixName}
   if(p.method==='Retirada')clean.pickupAddress=p.pickupAddress;
   return clean;
 }
-async function makeOrder(body){
+async function makeOrder(body,staff=false){
   const requestId=str(body.requestId,'Identificador',100,16);
-  const requestHash=hash(JSON.stringify({...body,requestId:undefined}));
+  const requestHash=hash((staff?'pdv:':'')+JSON.stringify({...body,requestId:undefined}));
   return tx(async()=>{
     const existing=await get('SELECT * FROM orders WHERE request_id=?',requestId);
-    if(existing){check(existing.request_hash===requestHash,'Identificador já utilizado com outro pedido.',409);return {...orderOut(existing),token:existing.token,reused:true}}
-    const q=await orderQuote(body);check(int(body.expectedTotal,'Total informado',0,10000000)===q.total,'Preço alterado. Revise o pedido novamente.',409);
+    if(existing){check(existing.request_hash===requestHash,'Identificador já utilizado com outro pedido.',409);return {...orderOut(existing,staff),token:existing.token,reused:true}}
+    const q=await orderQuote(body,staff);check(int(body.expectedTotal,'Total informado',0,10000000)===q.total,'Preço alterado. Revise o pedido novamente.',409);
     const id='E'+randomBytes(5).toString('hex').toUpperCase(), token=randomBytes(32).toString('hex'), timestamp=now(),reserved={};
     const statements=[];
     for(const [sku,qty] of Object.entries(q.tracked)){
       statements.push(['UPDATE inventory SET qty=qty-? WHERE sku=?',qty,sku],['INSERT INTO movements(sku,delta,reason,created,order_id) VALUES(?,?,?,?,?)',sku,-qty,'Reserva do pedido',timestamp,id]);reserved[sku]=qty;
     }
     await runBatch(statements);
+    const paid=staff&&body.paymentConfirmed===true?1:0;
     const s=await settings(),p={...q,reserved,history:[{status:'new',at:timestamp}],notes:'',pixKey:s.pixKey,pixName:s.pixName,pickupAddress:s.address};
     delete p.demand;delete p.tracked;p.ageConfirmed=body.ageConfirmed===true;
-    await run('INSERT INTO orders(id,token,request_id,request_hash,status,payment,paid,total,created,updated,payload) VALUES(?,?,?,?,?,?,?,?,?,?,?)',id,token,requestId,requestHash,'new',q.payment,0,q.total,timestamp,timestamp,JSON.stringify(p));
-    await event('pedido criado',id);return {...orderOut(await get('SELECT * FROM orders WHERE id=?',id)),token};
+    await run('INSERT INTO orders(id,token,request_id,request_hash,status,payment,paid,total,created,updated,payload) VALUES(?,?,?,?,?,?,?,?,?,?,?)',id,token,requestId,requestHash,'new',q.payment,paid,q.total,timestamp,timestamp,JSON.stringify(p));
+    if(paid&&q.total)await run('INSERT INTO ledger(kind,amount,label,method,order_id,created) VALUES(?,?,?,?,?,?)','sale',q.total,'Recebimento PDV '+id,q.payment,id,timestamp);
+    await event(staff?'pedido PDV criado':'pedido criado',id);return {...orderOut(await get('SELECT * FROM orders WHERE id=?',id),staff),token};
   });
 }
 async function alterOrder(id,body){
@@ -254,7 +284,7 @@ export async function handler(req,res){
       if(route==='health')p='/health';else if(route.startsWith('media/'))p='/'+route;else if(route.startsWith('api/'))p='/'+route;
     }
     if(m!=='GET'&&m!=='HEAD')checkOrigin(req);
-    if(p.startsWith('/api/')||p==='/health'||p.startsWith('/media/'))await ensureInitialized();
+    if(p.startsWith('/api/')||p==='/health'||p.startsWith('/media/')){await ensureInitialized();await ensureBrand()}
     if(p==='/health'&&m==='GET'){await get('SELECT 1');return json(res,200,{ok:true})}
     if(p==='/api/menu'&&m==='GET')return json(res,200,{catalog:await publicCatalog(),settings:await publicSettings()});
     if(p==='/api/quote'&&m==='POST'){await limit('quote:'+clientKey(req),300,60000);const q=await orderQuote(await body(req));delete q.demand;delete q.tracked;delete q.customer;delete q.address;return json(res,200,q)}
@@ -268,6 +298,17 @@ export async function handler(req,res){
     if(p.startsWith('/api/admin/')){
       const token=await requireAdmin(req);
       if(p==='/api/admin/session'&&m==='GET')return json(res,200,{ok:true});
+      if(p==='/api/admin/pdv/quote'&&m==='POST'){const q=await orderQuote(await body(req),true);delete q.demand;delete q.tracked;return json(res,200,q)}
+      if(p==='/api/admin/pdv/orders'&&m==='POST')return json(res,201,await makeOrder(await body(req),true));
+      if(p==='/api/admin/pdv/customer'&&m==='POST'){
+        const b=await body(req), phone=str(b.phone,'Telefone',25,8).replace(/\D/g,'');
+        check(phone.length>=10&&phone.length<=13,'Informe o telefone com DDD.');
+        const rows=await all('SELECT payload FROM orders WHERE payload LIKE ? ORDER BY created DESC LIMIT 50','%"phone":"'+phone+'"%');
+        const matches=rows.map(r=>JSON.parse(r.payload)).filter(r=>r.customer?.phone===phone);
+        const name=matches[0]?.customer.name||'', addresses=[];
+        for(const p of matches)if(p.address&&!addresses.some(a=>JSON.stringify(a)===JSON.stringify(p.address)))addresses.push(p.address);
+        return json(res,200,{name,phone,addresses:addresses.slice(0,10)});
+      }
       if(p==='/api/admin/logout'&&m==='POST'){await run('DELETE FROM sessions WHERE hash=?',hash(token));res.setHeader('Set-Cookie',sessionCookie('',true));return json(res,200,{ok:true})}
       if(p==='/api/admin/password'&&m==='POST'){const b=await body(req);const old=str(b.old,'Senha atual',200,1),next=str(b.next,'Nova senha',200,12),saved=await read('password');check(timingSafeEqual(Buffer.from(passHash(old,saved.salt).hash,'hex'),Buffer.from(saved.hash,'hex')),'Senha atual incorreta.',403);await tx(async()=>{await write('password',passHash(next));await run('DELETE FROM sessions WHERE hash<>?',hash(token));await event('senha alterada')});return json(res,200,{ok:true})}
       if(p==='/api/admin/overview'&&m==='GET')return json(res,200,await overview(u));
@@ -288,12 +329,12 @@ export async function handler(req,res){
         const signature=type==='image/png'?buffer.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')):type==='image/jpeg'?buffer.subarray(0,3).equals(Buffer.from('ffd8ff','hex')):buffer.toString('ascii',0,4)==='RIFF'&&buffer.toString('ascii',8,12)==='WEBP';check(signature,'Conteúdo não corresponde ao formato.');
         const id=randomBytes(16).toString('hex');await run('INSERT INTO images(id,mime,content) VALUES(?,?,?)',id,type,buffer);await event('imagem cadastrada');return json(res,201,{img:'media/'+id});
       }
-      if(p==='/api/admin/export/orders'&&m==='GET'){const rows=(await overview(u)).orders;return csv(res,'pedidos-eskala.csv',['Pedido','Data','Status','Cliente','Telefone','Tipo','Total R$','Pago','Pagamento','Itens'],rows.map(o=>[o.id,o.created,o.statusLabel,o.customer.name,o.customer.phone,o.method,(o.total/100).toFixed(2).replace('.',','),o.paid?'Sim':'Não',o.paymentLabel,o.lines.map(i=>i.qty+'× '+i.name).join(' | ')]))}
-      if(p==='/api/admin/export/finance'&&m==='GET'){const rows=(await overview(u)).ledger;return csv(res,'financeiro-eskala.csv',['Data','Tipo','Descrição','Forma','Valor R$','Pedido'],rows.map(l=>[l.created,l.kind,l.label,l.method,(l.amount/100).toFixed(2).replace('.',','),l.order_id]))}
-      if(p==='/api/admin/export/stock'&&m==='GET'){const rows=await all('SELECT * FROM inventory ORDER BY label');return csv(res,'estoque-eskala.csv',['Código','Item','Saldo','Unidade','Mínimo'],rows.map(l=>[l.sku,l.label,l.qty,l.unit,l.min]))}
+      if(p==='/api/admin/export/orders'&&m==='GET'){const rows=(await overview(u)).orders;return csv(res,'pedidos-adelfiori.csv',['Pedido','Data','Status','Cliente','Telefone','Tipo','Origem','Total R$','Pago','Pagamento','Itens'],rows.map(o=>[o.id,o.created,o.statusLabel,o.customer.name,o.customer.phone,o.method,o.origin,(o.total/100).toFixed(2).replace('.',','),o.paid?'Sim':'Não',o.paymentLabel,o.lines.map(i=>i.qty+'× '+i.name).join(' | ')]))}
+      if(p==='/api/admin/export/finance'&&m==='GET'){const rows=(await overview(u)).ledger;return csv(res,'financeiro-adelfiori.csv',['Data','Tipo','Descrição','Forma','Valor R$','Pedido'],rows.map(l=>[l.created,l.kind,l.label,l.method,(l.amount/100).toFixed(2).replace('.',','),l.order_id]))}
+      if(p==='/api/admin/export/stock'&&m==='GET'){const rows=await all('SELECT * FROM inventory ORDER BY label');return csv(res,'estoque-adelfiori.csv',['Código','Item','Saldo','Unidade','Mínimo'],rows.map(l=>[l.sku,l.label,l.qty,l.unit,l.min]))}
       if(p==='/api/admin/backup'&&m==='GET'){
         const bytes=await backupDatabase();
-        res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename="eskala-backup-'+now().slice(0,10)+'.sqlite"','Cache-Control':'no-store'});return res.end(bytes);
+        res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename="adelfiori-backup-'+now().slice(0,10)+'.sqlite"','Cache-Control':'no-store'});return res.end(bytes);
       }
       fail('Rota não encontrada.',404);
     }
@@ -308,8 +349,9 @@ export async function handler(req,res){
 }
 export async function startLocal(){
  await ensureInitialized();
+ await ensureBrand();
  const server=http.createServer(handler);
- server.listen(port,process.env.HOST||'0.0.0.0',()=>console.log('Eskala em http://localhost:'+server.address().port));
+ server.listen(port,process.env.HOST||'0.0.0.0',()=>console.log('Adelfiori em http://localhost:'+server.address().port));
  function shutdown(){server.close(()=>{closeDatabase();process.exit(0)});setTimeout(()=>process.exit(1),10000).unref()}
  process.on('SIGTERM',shutdown);process.on('SIGINT',shutdown);
  return server;
