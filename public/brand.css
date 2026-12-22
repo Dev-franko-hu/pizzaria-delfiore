@@ -1,11 +1,13 @@
-/* Logo oficial fornecida pelo cliente, sem retocar o arquivo original.
-   A janela quadrada mostra o emblema (x=4, y=35, largura=196) e oculta
-   somente as bordas externas e a faixa vazia do arquivo 221 x 276. */
-.officialLogo{--logo-width:120px;position:relative;display:inline-block;vertical-align:middle;width:var(--logo-width);aspect-ratio:1/1;overflow:hidden;border-radius:24%;background:#fff;flex:none;isolation:isolate;line-height:0}
-.officialLogo>img{position:absolute;display:block;width:112.7551%!important;height:auto!important;max-width:none!important;left:-2.0408%;top:-17.8571%;mix-blend-mode:normal!important;object-fit:fill;border-radius:0!important;background:none!important}
-.heroLogo{--logo-width:clamp(146px,14vw,186px);box-shadow:0 5px 23px #20040e66}
-.footerLogo{--logo-width:84px}
-.trackingLogo{--logo-width:126px}
-.loginLogo{--logo-width:134px;margin:0 auto 16px;display:block}
-.sidebarLogo{--logo-width:48px;flex:0 0 48px;border-radius:24%}
-@media(max-width:700px){.heroLogo{--logo-width:clamp(102px,29vw,124px)}.hero .brand{padding-top:18px}.footerLogo{--logo-width:78px}}
+/* Emblema Delfiore restaurado, otimizado para web e com transparência real.
+   Mantém a silhueta original da marca sem cartões ou fundos brancos. */
+.officialLogo{--logo-width:140px;display:inline-block;vertical-align:middle;width:var(--logo-width);max-width:100%;aspect-ratio:740/605;flex:none;background:transparent;line-height:0}
+.officialLogo>img{display:block;width:100%!important;height:100%!important;max-width:100%!important;object-fit:contain;mix-blend-mode:normal!important;border-radius:0!important;background:transparent!important;filter:drop-shadow(0 3px 7px #20040e33)}
+.hero .brand h1{line-height:0}
+.heroLogo{--logo-width:clamp(184px,18vw,248px)}
+.heroLogo>img{filter:drop-shadow(0 6px 13px #16000870)}
+.footerLogo{--logo-width:116px}
+.trackingLogo{--logo-width:156px}
+.loginLogo{--logo-width:174px;margin:0 auto 16px;display:block}
+.sidebarLogo{--logo-width:59px;flex:0 0 59px}
+.sidebarLogo>img{filter:drop-shadow(0 2px 4px #0005)}
+@media(max-width:700px){.heroLogo{--logo-width:clamp(142px,39vw,160px)}.hero .brand{padding-top:14px}.footerLogo{--logo-width:100px}}

@@ -34,8 +34,8 @@ for(const previous of ['Eskala','Adelfiori'])test('Rebranding Delfiore desde '+p
   const settings=await (await fetch(base+'/api/admin/settings',{headers:{cookie}})).json();
   assert.equal(settings.name,'Pizzaria Delfiore');assert.equal(settings.address,old.address);
   const csv=await fetch(base+'/api/admin/export/orders',{headers:{cookie}});assert.equal(csv.status,200);assert.match(csv.headers.get('content-disposition'),/pedidos-delfiore\.csv/);
-  for(const route of ['/','/admin','/acompanhar']){const html=await (await fetch(base+route)).text();assert.match(html,/Delfiore/);assert.match(html,/assets\/delfiore-logo\.webp/);assert.match(html,/brand\.css/);assert.doesNotMatch(html,/Eskala|Adelfiori/i)}
-  const logo=await fetch(base+'/assets/delfiore-logo.webp');assert.equal(logo.status,200);assert.equal(logo.headers.get('content-type'),'image/webp');assert.deepEqual(Buffer.from(await logo.arrayBuffer()),readFileSync('public/assets/delfiore-logo.webp'));assert.equal((await fetch(base+'/brand.css')).status,200);
+  for(const route of ['/','/admin','/acompanhar']){const html=await (await fetch(base+route)).text();assert.match(html,/Delfiore/);assert.match(html,/assets\/delfiore-logo-integrada\.webp/);assert.match(html,/brand\.css/);assert.doesNotMatch(html,/Eskala|Adelfiori/i)}
+  const logo=await fetch(base+'/assets/delfiore-logo-integrada.webp');assert.equal(logo.status,200);assert.equal(logo.headers.get('content-type'),'image/webp');assert.deepEqual(Buffer.from(await logo.arrayBuffer()),readFileSync('public/assets/delfiore-logo-integrada.webp'));assert.equal((await fetch(base+'/brand.css')).status,200);
   await stop();
   const verify=new DatabaseSync(f),get=k=>JSON.parse(verify.prepare('SELECT value FROM config WHERE key=?').get(k).value);
   assert.deepEqual(get('password'),pw);assert.equal(get('brand_delfiore_v1'),true);assert.equal(get('brand_adelfiori_v1'),true);
