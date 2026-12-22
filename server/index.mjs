@@ -62,14 +62,14 @@ async function orderQuote(body,staff=false){
   let subtotal=0;
   const lines=source.map(i=>{
     const id=int(i.id,'Produto',0,c.items.length-1);const p=c.items[id];
-    check(p&&p.id===id&&!p.archived,'Produto indisponível.',409);if(p.adultOnly)check(body.ageConfirmed===true,'Confirme que você tem 18 anos ou mais para pedir este produto.');
+    check(p&&p.id===id&&!p.archived&&!p.deleted,'Produto indisponível.',409);if(p.adultOnly)check(body.ageConfirmed===true,'Confirme que você tem 18 anos ou mais para pedir este produto.');
     const qty=int(i.qty,'Quantidade',1,99), note=str(i.note??'','Observação',240);
     let name=p.name, detail='', unit=cents(p.price), flavorNames=[], shape;
     if(p.type){
       const size=i.size;check(sizeLabels[size]&&(p.size==='mini'||p.size==='calzone'?size===p.size:['grande','broto'].includes(size)),'Tamanho inválido.');
       const f=p.type==='s'?c.savory:c.sweet, max=['grande','broto'].includes(size)?2:1, fs=arr(i.flavors,max);check(fs.length>=1&&new Set(fs).size===fs.length,'Escolha sabores diferentes.');
-      const prices=fs.map(j=>{int(j,'Sabor',0,f.length-1);check(!f[j][5],'Sabor indisponível.',409);if(size==='mini')check([0,19,6,4,37,2,46,14,33,54].includes(j),'Sabor não disponível para mini pizza.');return size==='mini'?cents(p.price):cents(f[j][size==='broto'?3:2])});
-      const bi=int(i.border??0,'Borda',0,c.borders.length-1);check(!c.borders[bi][2],'Borda indisponível.',409);check(bi===0||(max===2&&!(p.type==='d'&&size==='grande')),'Borda não disponível para este tamanho.');
+      const prices=fs.map(j=>{int(j,'Sabor',0,f.length-1);check(!f[j][5]&&!f[j][6],'Sabor indisponível.',409);if(size==='mini')check([0,19,6,4,37,2,46,14,33,54].includes(j),'Sabor não disponível para mini pizza.');return size==='mini'?cents(p.price):cents(f[j][size==='broto'?3:2])});
+      const bi=int(i.border??0,'Borda',0,c.borders.length-1);check(!c.borders[bi][2]&&!c.borders[bi][3],'Borda indisponível.',409);check(bi===0||(max===2&&!(p.type==='d'&&size==='grande')),'Borda não disponível para este tamanho.');
       unit=Math.max(...prices)+cents(c.borders[bi][1]);flavorNames=fs.map(j=>f[j][0]);name=sizeLabels[size]+' · '+flavorNames.join(' / ');detail=c.borders[bi][0];
       shape={size,flavors:fs,border:bi};
     }else{
@@ -175,9 +175,59 @@ async function imageValue(v){
   return v;
 }
 function options(v){return arr(v,80).map(o=>[str(o[0],'Opção',100,1),cents(o[1],'Acréscimo')/100])}
+// Preserve array indexes: existing carts, flavor references and old orders use these IDs.
+// Deletion removes the editable content, keeping only a non-reusable empty slot.
+const deletedItem=id=>({id,name:'',desc:'',cat:'',price:0,img:'',options:[],archived:true,deleted:true});
+const deletedFlavor=()=>['','',0,0,'',true,true];
+const deletedBorder=()=>['',0,true,true];
+function catalogEntry(c,b){
+  if(b.kind==='item'){
+    const id=int(b.id,'Produto',0,c.items.length-1),p=c.items[id];
+    check(p&&!p.deleted,'Produto já excluído ou não encontrado.',404);
+    return {id,kind:'item',entry:p,name:p.name};
+  }
+  if(b.kind==='flavor'){
+    check(['s','d'].includes(b.type),'Tipo inválido.');
+    const list=b.type==='s'?c.savory:c.sweet,id=int(b.id,'Sabor',0,list.length-1),entry=list[id];
+    check(entry&&!entry[6],'Sabor já excluído ou não encontrado.',404);
+    return {id,kind:'flavor',type:b.type,list,entry,name:entry[0]};
+  }
+  if(b.kind==='border'){
+    const id=int(b.id,'Borda',1,c.borders.length-1),entry=c.borders[id];
+    check(entry&&!entry[3],'Borda já excluída ou não encontrada.',404);
+    return {id,kind:'border',entry,name:entry[0]};
+  }
+  fail('Tipo inválido.');
+}
+async function changeCatalogAvailability(c,b){
+  let target=catalogEntry(c,b);
+  // A pizza flavor may have several product cards; change all of them together.
+  if(target.kind==='item'&&target.entry.type&&target.entry.flavor!=null)
+    target=catalogEntry(c,{kind:'flavor',type:target.entry.type,id:target.entry.flavor});
+  const deleting=b.action==='delete';
+  if(deleting)check(b.confirmed===true,'Confirme a exclusão definitiva.');
+  const hidden=deleting?true:flag(b.archived);
+  const {kind,id,type,list,entry,name}=target;
+  if(kind==='item'){
+    if(deleting)c.items[id]=deletedItem(id);else entry.archived=hidden;
+  }else if(kind==='flavor'){
+    if(deleting)list[id]=deletedFlavor();else entry[5]=hidden;
+    for(const p of c.items)if(!p.deleted&&p.type===type&&p.flavor===id){
+      if(deleting)c.items[p.id]=deletedItem(p.id);else p.archived=hidden;
+    }
+  }else{
+    if(deleting)c.borders[id]=deletedBorder();else entry[2]=hidden;
+  }
+  await write('catalog',c);
+  await event(deleting?'cardápio: exclusão definitiva':hidden?'cardápio: item ocultado':'cardápio: item reexibido',kind+' · '+name);
+  return c;
+}
 async function editCatalog(b){
   return tx(async()=>{
     const c=await catalog();
+    if(b.action==='delete'||b.action==='visibility')return changeCatalogAvailability(c,b);
+    check(b.action===undefined||b.action==='save','Ação inválida.');
+    if(b.id!==null)catalogEntry(c,b);
     if(b.kind==='item'){
       let p;const id=b.id===null?c.items.length:int(b.id,'Produto',0,c.items.length-1);
       p=c.items[id]||{id,options:[]};

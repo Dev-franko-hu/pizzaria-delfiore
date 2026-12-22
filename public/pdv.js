@@ -8,8 +8,14 @@ function pdvReset(){pdvDraft=pdvFresh();pdvCart=[];pdvCategory='Todos';pdvSearch
 const pdvNorm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 function pdvButton(action,title,id='',style=''){return '<button type="button" class="'+style+'" data-pdv="'+action+'" data-id="'+esc(id)+'">'+title+'</button>'}
 function pdvInvalidate(){pdvQuote=null;pdvDraft.paymentConfirmed=false}
+function pdvAvailable(p){
+ if(!p||p.archived||p.deleted)return false;
+ if(!p.type)return true;
+ const flavors=p.type==='s'?catalogState.savory:catalogState.sweet;
+ return p.flavor!=null?!!flavors[p.flavor]&&!flavors[p.flavor][5]:flavors.some((f,i)=>!f[5]&&(p.size!=='mini'||[0,19,6,4,37,2,46,14,33,54].includes(i)));
+}
 function pdvProducts(){
- const q=pdvNorm(pdvSearch),items=catalogState.items.filter(p=>!p.archived&&(pdvCategory==='Todos'||(p.type?'Pizzas':p.cat)===pdvCategory)&&pdvNorm(p.name+' '+(p.type?'Pizza '+p.size:p.cat)).includes(q));
+ const q=pdvNorm(pdvSearch),items=catalogState.items.filter(p=>pdvAvailable(p)&&(pdvCategory==='Todos'||(p.type?'Pizzas':p.cat)===pdvCategory)&&pdvNorm(p.name+' '+(p.type?'Pizza '+p.size:p.cat)).includes(q));
  return items.slice(0,150).map(p=>{
  const f=p.type&&p.flavor!=null?(p.type==='s'?catalogState.savory:catalogState.sweet)[p.flavor]:null;if(f?.[5])return '';
  const price=p.type&&p.flavor==null&&p.size!=='mini'?'Montar pizza':money(cents(p.price));
@@ -43,6 +49,7 @@ function pdvRefresh(){if(view==='pdv'){render();pdvLock()}}
 function pdvLock(){if(view!=='pdv')return;$('#content').querySelectorAll('button,input,select,textarea').forEach(el=>{el.disabled=(pdvBusy||!!pdvPending)&&!(el.dataset.pdv==='retry'&&!pdvBusy)})}
 function pdvAdd(line){if(pdvCart.length>=50){toast('Limite de 50 linhas por pedido.',true);return;}pdvResult=null;pdvCart.push(line);pdvInvalidate();dlg.close();pdvRefresh()}
 function pdvConfigure(p){
+ if(!pdvAvailable(p)){toast('Produto ou sabor indisponível.',true);return}
  const c=catalogState, f=p.type==='s'?c.savory:c.sweet, opts=p.options||[], pizza=!!p.type;
  if(!pizza&&!opts.length&&!['Pastel salgado','Suco de polpa'].includes(p.name)&&!p.adultOnly){
   const existing=pdvCart.find(x=>x.id===p.id&&x.choice===0&&!x.note&&x.extra===0&&x.qty<99);
