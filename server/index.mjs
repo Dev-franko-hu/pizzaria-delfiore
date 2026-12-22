@@ -24,20 +24,22 @@ const methodLabels={'pix':'Pix manual','card-credit':'Cartão de crédito na ent
 const statusLabels={new:'Recebido',accepted:'Aceito',preparing:'Em preparo',ready:'Pronto',out:'Saiu para entrega',completed:'Concluído',canceled:'Cancelado'};
 const sizeLabels={grande:'Pizza grande',broto:'Pizza broto',mini:'Mini pizza',calzone:'Calzone'};
 const catalog=()=>read('catalog'), settings=()=>read('settings');
-const BRAND_NAME='Pizzaria Adelfiori';
+const BRAND_NAME='Pizzaria Delfiore';
 let brandReady;
 async function initBrand(){
-  if(await read('brand_adelfiori_v1'))return;
+  if(await read('brand_delfiore_v1'))return;
   await tx(async()=>{
-    if(await read('brand_adelfiori_v1'))return;
+    if(await read('brand_delfiore_v1'))return;
     const s=await settings(),c=await catalog();
     if(!s||!c)throw Error('Configurações ou cardápio ausentes.');
     if(s.name!==BRAND_NAME){s.name=BRAND_NAME;await write('settings',s)}
     let changed=false;
-    for(const list of [c.savory,c.sweet])for(const f of list){if(f[0]==='Especial Eskala'){f[0]='Especial Adelfiori';changed=true}}
-    for(const p of c.items){if(p.name==='Especial Eskala'){p.name='Especial Adelfiori';changed=true}}
+    for(const list of [c.savory,c.sweet])for(const f of list){if(['Especial Eskala','Especial Adelfiori'].includes(f[0])){f[0]='Especial Delfiore';changed=true}}
+    for(const p of c.items){if(['Especial Eskala','Especial Adelfiori'].includes(p.name)){p.name='Especial Delfiore';changed=true}}
     if(changed)await write('catalog',c);
-    await write('brand_adelfiori_v1',true);
+    // Supersede the earlier rebrand if an old deployment is still reachable.
+    if(!await read('brand_adelfiori_v1'))await write('brand_adelfiori_v1',true);
+    await write('brand_delfiore_v1',true);
     await event('identidade atualizada',BRAND_NAME);
   });
 }
@@ -329,12 +331,12 @@ export async function handler(req,res){
         const signature=type==='image/png'?buffer.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')):type==='image/jpeg'?buffer.subarray(0,3).equals(Buffer.from('ffd8ff','hex')):buffer.toString('ascii',0,4)==='RIFF'&&buffer.toString('ascii',8,12)==='WEBP';check(signature,'Conteúdo não corresponde ao formato.');
         const id=randomBytes(16).toString('hex');await run('INSERT INTO images(id,mime,content) VALUES(?,?,?)',id,type,buffer);await event('imagem cadastrada');return json(res,201,{img:'media/'+id});
       }
-      if(p==='/api/admin/export/orders'&&m==='GET'){const rows=(await overview(u)).orders;return csv(res,'pedidos-adelfiori.csv',['Pedido','Data','Status','Cliente','Telefone','Tipo','Origem','Total R$','Pago','Pagamento','Itens'],rows.map(o=>[o.id,o.created,o.statusLabel,o.customer.name,o.customer.phone,o.method,o.origin,(o.total/100).toFixed(2).replace('.',','),o.paid?'Sim':'Não',o.paymentLabel,o.lines.map(i=>i.qty+'× '+i.name).join(' | ')]))}
-      if(p==='/api/admin/export/finance'&&m==='GET'){const rows=(await overview(u)).ledger;return csv(res,'financeiro-adelfiori.csv',['Data','Tipo','Descrição','Forma','Valor R$','Pedido'],rows.map(l=>[l.created,l.kind,l.label,l.method,(l.amount/100).toFixed(2).replace('.',','),l.order_id]))}
-      if(p==='/api/admin/export/stock'&&m==='GET'){const rows=await all('SELECT * FROM inventory ORDER BY label');return csv(res,'estoque-adelfiori.csv',['Código','Item','Saldo','Unidade','Mínimo'],rows.map(l=>[l.sku,l.label,l.qty,l.unit,l.min]))}
+      if(p==='/api/admin/export/orders'&&m==='GET'){const rows=(await overview(u)).orders;return csv(res,'pedidos-delfiore.csv',['Pedido','Data','Status','Cliente','Telefone','Tipo','Origem','Total R$','Pago','Pagamento','Itens'],rows.map(o=>[o.id,o.created,o.statusLabel,o.customer.name,o.customer.phone,o.method,o.origin,(o.total/100).toFixed(2).replace('.',','),o.paid?'Sim':'Não',o.paymentLabel,o.lines.map(i=>i.qty+'× '+i.name).join(' | ')]))}
+      if(p==='/api/admin/export/finance'&&m==='GET'){const rows=(await overview(u)).ledger;return csv(res,'financeiro-delfiore.csv',['Data','Tipo','Descrição','Forma','Valor R$','Pedido'],rows.map(l=>[l.created,l.kind,l.label,l.method,(l.amount/100).toFixed(2).replace('.',','),l.order_id]))}
+      if(p==='/api/admin/export/stock'&&m==='GET'){const rows=await all('SELECT * FROM inventory ORDER BY label');return csv(res,'estoque-delfiore.csv',['Código','Item','Saldo','Unidade','Mínimo'],rows.map(l=>[l.sku,l.label,l.qty,l.unit,l.min]))}
       if(p==='/api/admin/backup'&&m==='GET'){
         const bytes=await backupDatabase();
-        res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename="adelfiori-backup-'+now().slice(0,10)+'.sqlite"','Cache-Control':'no-store'});return res.end(bytes);
+        res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename="delfiore-backup-'+now().slice(0,10)+'.sqlite"','Cache-Control':'no-store'});return res.end(bytes);
       }
       fail('Rota não encontrada.',404);
     }
@@ -351,7 +353,7 @@ export async function startLocal(){
  await ensureInitialized();
  await ensureBrand();
  const server=http.createServer(handler);
- server.listen(port,process.env.HOST||'0.0.0.0',()=>console.log('Adelfiori em http://localhost:'+server.address().port));
+ server.listen(port,process.env.HOST||'0.0.0.0',()=>console.log('Delfiore em http://localhost:'+server.address().port));
  function shutdown(){server.close(()=>{closeDatabase();process.exit(0)});setTimeout(()=>process.exit(1),10000).unref()}
  process.on('SIGTERM',shutdown);process.on('SIGINT',shutdown);
  return server;
