@@ -26,6 +26,19 @@ const methodLabels={'pix':'Pix manual','card-credit':'Cartão de crédito na ent
 const statusLabels={new:'Recebido',accepted:'Aceito',preparing:'Em preparo',ready:'Pronto',out:'Saiu para entrega',completed:'Concluído',canceled:'Cancelado'};
 const sizeLabels={grande:'Pizza grande',broto:'Pizza broto',mini:'Mini pizza',calzone:'Calzone'};
 const catalog=()=>read('catalog'), settings=()=>read('settings');
+// Weekly schedule in Sao Paulo local time; intervals can cross midnight.
+function scheduledOpen(s, now=new Date()){
+ if(!s.scheduleEnabled)return !!s.acceptingOrders;
+ if(!s.acceptingOrders)return false;
+ const parts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/Sao_Paulo',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now).map(p=>[p.type,p.value]));
+ const day=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].indexOf(parts.weekday), minute=Number(parts.hour)*60+Number(parts.minute);
+ const mins=t=>Number(t.slice(0,2))*60+Number(t.slice(3));
+ const today=s.schedule?.[day],prev=s.schedule?.[(day+6)%7];
+ if(today?.enabled){const a=mins(today.open),b=mins(today.close);if(a<b?minute>=a&&minute<b:minute>=a)return true}
+ if(prev?.enabled){const a=mins(prev.open),b=mins(prev.close);if(a>b&&minute<b)return true}
+ return false;
+}
+
 const BRAND_NAME='Pizzaria Delfiore';
 let brandReady;
 async function initBrand(){
@@ -54,11 +67,11 @@ async function publicCatalog(){
   const c=await catalog();for(const p of c.items)if(p.type&&p.flavor==null&&p.size!=='mini'){const prices=(p.type==='s'?c.savory:c.sweet).filter(f=>!f[5]).map(f=>f[p.size==='broto'?3:2]);if(prices.length)p.price=Math.min(...prices)}return {...c,stock:[]};
 }
 async function publicSettings(){
-  const s=await settings();return {name:s.name,acceptingOrders:s.acceptingOrders,delivery:s.delivery,pickup:s.pickup,address:s.address,phone:s.phone,hours:s.hours,deliveryEta:s.deliveryEta,pickupEta:s.pickupEta,city:s.city,zones:s.zones,minimum:s.minimum,payments:s.payments.filter(p=>p!=='pix'||s.pixKey),privacy:s.privacy};
+  const s=await settings();return {name:s.name,acceptingOrders:scheduledOpen(s),delivery:s.delivery,pickup:s.pickup,address:s.address,phone:s.phone,hours:s.hours,deliveryEta:s.deliveryEta,pickupEta:s.pickupEta,city:s.city,zones:s.zones,minimum:s.minimum,payments:s.payments.filter(p=>p!=='pix'||s.pixKey),privacy:s.privacy};
 }
 async function orderQuote(body,staff=false){
   const c=await catalog(),s=await settings();
-  check(staff||s.acceptingOrders,'A pizzaria está fechada para novos pedidos.',409);
+  check(staff||scheduledOpen(s),'A pizzaria está fechada para novos pedidos.',409);
   check(body&&typeof body==='object','Pedido inválido.');
   const source=arr(body.cart,50);check(source.length>0,'Sacola vazia.');
   let subtotal=0;
@@ -170,6 +183,7 @@ async function updateSettings(b){
   check(!n.phone||/^55\d{10,11}$/.test(n.phone),'WhatsApp deve estar no formato 55 + DDD + número.');
   n.zones=arr(b.zones,200).map(z=>{check(z&&typeof z==='object'&&!Array.isArray(z),'Bairro inválido.');return {name:str(z.name,'Bairro',100,1),fee:int(z.fee,'Taxa de entrega',0,100000)}});check(new Set(n.zones.map(z=>norm(z.name))).size===n.zones.length,'Bairro duplicado.');
   n.payments=arr(b.payments,4);check(new Set(n.payments).size===n.payments.length&&n.payments.every(p=>methodLabels[p]),'Forma de pagamento inválida.');
+  if(b.scheduleEnabled!==undefined){n.scheduleEnabled=flag(b.scheduleEnabled);check(Array.isArray(b.schedule)&&b.schedule.length===7,'Informe os sete dias da semana.');n.schedule=b.schedule.map(d=>{check(d&&typeof d==='object','Dia inválido.');const enabled=flag(d.enabled),open=d.open,close=d.close;check(typeof open==='string'&&typeof close==='string'&&/^([01]\\d|2[0-3]):[0-5]\\d$/.test(open)&&/^([01]\\d|2[0-3]):[0-5]\\d$/.test(close)&&(!enabled||open!==close),'Horário inválido.');return {enabled,open,close}});if(n.scheduleEnabled)check(n.schedule.some(d=>d.enabled),'Ative pelo menos um dia.');}
   if(n.acceptingOrders){check(n.address&&n.phone&&n.hours&&n.privacy,'Preencha endereço, WhatsApp, horário e aviso de privacidade para abrir a loja.');check(n.delivery||n.pickup,'Ative entrega ou retirada.');if(n.delivery)check(n.city&&n.zones.length,'Cadastre a cidade e os bairros de entrega.');check(n.payments.length&&(!n.payments.includes('pix')||(n.pixKey&&n.pixName)),'Configure chave e titular Pix ou desative Pix.')}
   await write('settings',n);await event('configurações alteradas');return n;
  })
