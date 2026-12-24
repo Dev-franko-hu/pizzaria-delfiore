@@ -23,7 +23,7 @@ async function load(){
    shop=await api('settings');if(v!==renderVersion)return;statusTag();render();
  }catch(e){toast(e.message,true);if(session)$('#content').innerHTML='<section class="panel"><p class="error">'+esc(e.message)+'</p><button data-action="reload">Tentar novamente</button></section>'}
 }
-function statusTag(){const b=$('#storeStatus');b.textContent=shop.acceptingOrders?'● Loja aberta':'● Loja fechada';b.classList.toggle('open',shop.acceptingOrders)}
+function statusTag(){const b=$('#storeStatus');b.textContent=(shop.effectiveOpen??shop.acceptingOrders)?'● Loja aberta':'● Loja fechada';b.classList.toggle('open',shop.effectiveOpen??shop.acceptingOrders)}
 const btn=(a,label,id='',style='')=>'<button type="button" data-action="'+a+'" data-id="'+esc(id)+'" class="'+style+'">'+label+'</button>';
 const field=(label,name,value='',type='text',extra='')=>'<label>'+label+'<input name="'+name+'" value="'+esc(value)+'" type="'+type+'" '+extra+'></label>';
 const area=(label,name,value='',extra='')=>'<label class="wide">'+label+'<textarea name="'+name+'" '+extra+'>'+esc(value)+'</textarea></label>';
