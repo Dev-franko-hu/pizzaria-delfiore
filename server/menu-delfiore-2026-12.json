@@ -1,0 +1,1337 @@
+[
+  {
+    "kind": "s",
+    "group": "Queijo",
+    "cat": "Pizzas",
+    "code": "01",
+    "name": "Catupiry",
+    "price": 50.0,
+    "desc": "Catupiry",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Queijo",
+    "cat": "Pizzas",
+    "code": "02",
+    "name": "Mussarela",
+    "price": 50.0,
+    "desc": "Mussarela",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Queijo",
+    "cat": "Pizzas",
+    "code": "03",
+    "name": "Dois Queijos",
+    "price": 55.0,
+    "desc": "Mussarela e catupiry",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Queijo",
+    "cat": "Pizzas",
+    "code": "04",
+    "name": "Três Queijos",
+    "price": 57.0,
+    "desc": "Mussarela, catupiry e parmesão",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Queijo",
+    "cat": "Pizzas",
+    "code": "05",
+    "name": "Quatro Queijos",
+    "price": 60.0,
+    "desc": "Mussarela, catupiry, parmesão e provolone",
+    "img": "queijos"
+  },
+  {
+    "kind": "s",
+    "group": "Queijo",
+    "cat": "Pizzas",
+    "code": "06",
+    "name": "Cinco Queijos",
+    "price": 65.0,
+    "desc": "Mussarela, catupiry, gorgonzola, parmesão e provolone",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Queijo",
+    "cat": "Pizzas",
+    "code": "07",
+    "name": "Padova",
+    "price": 52.0,
+    "desc": "Mussarela e alho",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Queijo",
+    "cat": "Pizzas",
+    "code": "08",
+    "name": "Napolitana",
+    "price": 53.0,
+    "desc": "Mussarela, tomate, parmesão e orégano",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Queijo",
+    "cat": "Pizzas",
+    "code": "09",
+    "name": "Nápole",
+    "price": 53.0,
+    "desc": "Mussarela, manjericão, tomate e parmesão",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Queijo",
+    "cat": "Pizzas",
+    "code": "10",
+    "name": "Marguerita",
+    "price": 51.0,
+    "desc": "Mussarela, manjericão e tomate",
+    "img": "marguerita"
+  },
+  {
+    "kind": "s",
+    "group": "Queijo",
+    "cat": "Pizzas",
+    "code": "11",
+    "name": "Verona",
+    "price": 52.0,
+    "desc": "Mussarela e milho",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Calabresa",
+    "cat": "Pizzas",
+    "code": "12",
+    "name": "Calabresa",
+    "price": 50.0,
+    "desc": "Calabresa fatiada e cebola",
+    "img": "calabresa"
+  },
+  {
+    "kind": "s",
+    "group": "Calabresa",
+    "cat": "Pizzas",
+    "code": "13",
+    "name": "Dois Irmãos",
+    "price": 57.0,
+    "desc": "Mussarela, calabresa, alho frito e bacon",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Calabresa",
+    "cat": "Pizzas",
+    "code": "14",
+    "name": "Baiana",
+    "price": 52.0,
+    "desc": "Calabresa moída, pimenta, cebola e ovos",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Calabresa",
+    "cat": "Pizzas",
+    "code": "15",
+    "name": "Capri",
+    "price": 55.0,
+    "desc": "Calabresa fatiada, cebola e catupiry",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Calabresa",
+    "cat": "Pizzas",
+    "code": "16",
+    "name": "Toscana",
+    "price": 55.0,
+    "desc": "Mussarela, alho frito, calabresa e cebola",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Calabresa",
+    "cat": "Pizzas",
+    "code": "17",
+    "name": "Gioverno",
+    "price": 54.0,
+    "desc": "Calabresa, ovos, ervilha, cebola e mussarela",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Calabresa",
+    "cat": "Pizzas",
+    "code": "18",
+    "name": "Calábria",
+    "price": 55.0,
+    "desc": "Calabresa, cebola e mussarela",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Bacon",
+    "cat": "Pizzas",
+    "code": "19",
+    "name": "Romanesca",
+    "price": 58.0,
+    "desc": "Bacon, champignon, catupiry ou mussarela",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Bacon",
+    "cat": "Pizzas",
+    "code": "20",
+    "name": "Alemã",
+    "price": 53.0,
+    "desc": "Bacon e mussarela",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Bacon",
+    "cat": "Pizzas",
+    "code": "21",
+    "name": "Siciliana",
+    "price": 60.0,
+    "desc": "Mussarela, bacon, champignon e palmito",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Frango",
+    "cat": "Pizzas",
+    "code": "22",
+    "name": "À Moda do Pizzaiolo",
+    "price": 58.0,
+    "desc": "Frango, milho, palmito, catupiry e mussarela",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Frango",
+    "cat": "Pizzas",
+    "code": "23",
+    "name": "Caipira",
+    "price": 55.0,
+    "desc": "Frango, milho e mussarela",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Frango",
+    "cat": "Pizzas",
+    "code": "24",
+    "name": "Frango",
+    "price": 55.0,
+    "desc": "Frango desfiado e catupiry",
+    "img": "frango"
+  },
+  {
+    "kind": "s",
+    "group": "Frango",
+    "cat": "Pizzas",
+    "code": "25",
+    "name": "Frango II",
+    "price": 65.0,
+    "desc": "Frango, milho, ervilha, tomate, ovos, provolone, mussarela e bacon",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Frango",
+    "cat": "Pizzas",
+    "code": "26",
+    "name": "Franbacon",
+    "price": 56.0,
+    "desc": "Mussarela, frango desfiado e bacon",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Frango",
+    "cat": "Pizzas",
+    "code": "27",
+    "name": "Frango Bile",
+    "price": 58.0,
+    "desc": "Frango desfiado, palmito, ovo, ervilha e mussarela",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Frango",
+    "cat": "Pizzas",
+    "code": "29",
+    "name": "Mineira",
+    "price": 55.0,
+    "desc": "",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Novidades",
+    "cat": "Pizzas",
+    "code": "N1",
+    "name": "Cremosinha",
+    "price": 60.0,
+    "desc": "Frango, milho, creme de leite e mussarela",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Novidades",
+    "cat": "Pizzas",
+    "code": "N2",
+    "name": "Frango Proteína",
+    "price": 65.0,
+    "desc": "Frango, creme de milho e ricota, tomate e orégano",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Lombo",
+    "cat": "Pizzas",
+    "code": "30",
+    "name": "American",
+    "price": 60.0,
+    "desc": "Mussarela, lombo, parmesão, bacon e tomate",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Lombo",
+    "cat": "Pizzas",
+    "code": "31",
+    "name": "Canadense",
+    "price": 60.0,
+    "desc": "Lombo, palmito e catupiry",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Lombo",
+    "cat": "Pizzas",
+    "code": "32",
+    "name": "Italiana",
+    "price": 56.0,
+    "desc": "Lombo, catupiry, bacon e champignon",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Lombo",
+    "cat": "Pizzas",
+    "code": "33",
+    "name": "Lombo Canadense",
+    "price": 50.0,
+    "desc": "Lombo canadense e cebola",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Lombo",
+    "cat": "Pizzas",
+    "code": "34",
+    "name": "Molinella",
+    "price": 53.0,
+    "desc": "Lombo canadense, cebola e catupiry",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Peito de peru",
+    "cat": "Pizzas",
+    "code": "35",
+    "name": "Monza",
+    "price": 65.0,
+    "desc": "Peito de peru, champignon, ervilha, bacon, mussarela, tomate e provolone",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Peito de peru",
+    "cat": "Pizzas",
+    "code": "36",
+    "name": "Garlasco",
+    "price": 55.0,
+    "desc": "Peito de peru, champignon e mussarela",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Peito de peru",
+    "cat": "Pizzas",
+    "code": "37",
+    "name": "Ferrara",
+    "price": 65.0,
+    "desc": "Peito de peru, palmito, milho, ervilha, mussarela, tomate e parmesão",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Peito de peru",
+    "cat": "Pizzas",
+    "code": "38",
+    "name": "Buonna Pizza",
+    "price": 55.0,
+    "desc": "Peito de peru defumado e provolone",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Pepperoni",
+    "cat": "Pizzas",
+    "code": "39",
+    "name": "Pepperoni",
+    "price": 60.0,
+    "desc": "Pepperoni, mussarela e provolone",
+    "img": "pepperoni"
+  },
+  {
+    "kind": "s",
+    "group": "Pepperoni",
+    "cat": "Pizzas",
+    "code": "40",
+    "name": "Turim",
+    "price": 63.0,
+    "desc": "Mussarela, pepperoni, champignon, pimentão e azeitonas",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Presunto",
+    "cat": "Pizzas",
+    "code": "41",
+    "name": "À Moda do Pizzaiolo II",
+    "price": 56.0,
+    "desc": "Presunto, bacon, milho, catupiry e mussarela",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Presunto",
+    "cat": "Pizzas",
+    "code": "42",
+    "name": "Veneza",
+    "price": 60.0,
+    "desc": "Mussarela, presunto, champignon e palmito",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Presunto",
+    "cat": "Pizzas",
+    "code": "43",
+    "name": "Portuguesa",
+    "price": 55.0,
+    "desc": "Mussarela, presunto, ovos, cebola e ervilha",
+    "img": "portuguesa"
+  },
+  {
+    "kind": "s",
+    "group": "Presunto",
+    "cat": "Pizzas",
+    "code": "44",
+    "name": "Paulista",
+    "price": 57.0,
+    "desc": "Mussarela, presunto, bacon, tomate e ovos",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Presunto",
+    "cat": "Pizzas",
+    "code": "45",
+    "name": "À Moda",
+    "price": 57.0,
+    "desc": "Presunto, bacon, mussarela, parmesão, catupiry e milho",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Presunto",
+    "cat": "Pizzas",
+    "code": "46",
+    "name": "À Moda da Casa",
+    "price": 57.0,
+    "desc": "Presunto, bacon, palmito, ervilha, mussarela, parmesão e provolone",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Presunto",
+    "cat": "Pizzas",
+    "code": "47",
+    "name": "Dallas",
+    "price": 56.0,
+    "desc": "Calabresa, palmito, ervilha, catupiry ou mussarela",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Presunto",
+    "cat": "Pizzas",
+    "code": "48",
+    "name": "Florença",
+    "price": 57.0,
+    "desc": "Calabresa, palmito, ervilha, ovos, mussarela e parmesão",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Presunto",
+    "cat": "Pizzas",
+    "code": "49",
+    "name": "Halley",
+    "price": 67.0,
+    "desc": "Calabresa, lombo, milho, champignon, tomate, catupiry, mussarela e manjericão",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Presunto",
+    "cat": "Pizzas",
+    "code": "50",
+    "name": "Mister Porco",
+    "price": 58.0,
+    "desc": "Calabresa, lombo, bacon, cebola e mussarela",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Presunto",
+    "cat": "Pizzas",
+    "code": "51",
+    "name": "Ravenna",
+    "price": 55.0,
+    "desc": "Presunto, palmito, ervilha e mussarela",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Presunto",
+    "cat": "Pizzas",
+    "code": "52",
+    "name": "Catania",
+    "price": 55.0,
+    "desc": "Mussarela, presunto, tomate e catupiry",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Presunto",
+    "cat": "Pizzas",
+    "code": "53",
+    "name": "Bauru",
+    "price": 55.0,
+    "desc": "Presunto, mussarela e tomate",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Peixes",
+    "cat": "Pizzas",
+    "code": "54",
+    "name": "Camarão com Catupiry",
+    "price": 83.0,
+    "desc": "Camarão temperado e catupiry",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Peixes",
+    "cat": "Pizzas",
+    "code": "57",
+    "name": "Camabacon",
+    "price": 87.0,
+    "desc": "Camarão, mussarela e bacon",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Peixes",
+    "cat": "Pizzas",
+    "code": "58",
+    "name": "Atum",
+    "price": 56.0,
+    "desc": "Atum importado e cebola",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Peixes",
+    "cat": "Pizzas",
+    "code": "59",
+    "name": "Brasileira",
+    "price": 67.0,
+    "desc": "Atum, palmito, ovos, mussarela e cebola",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Peixes",
+    "cat": "Pizzas",
+    "code": "60",
+    "name": "Pescara",
+    "price": 65.0,
+    "desc": "Atum importado e catupiry",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Hortaliças",
+    "cat": "Pizzas",
+    "code": "61",
+    "name": "Escarola",
+    "price": 55.0,
+    "desc": "Escarola, bacon e mussarela",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Hortaliças",
+    "cat": "Pizzas",
+    "code": "62",
+    "name": "Ascoli",
+    "price": 55.0,
+    "desc": "Escarola, champignon, palmito e mussarela",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Hortaliças",
+    "cat": "Pizzas",
+    "code": "63",
+    "name": "Tivoli",
+    "price": 55.0,
+    "desc": "Mussarela, palmito, champignon e catupiry",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Hortaliças",
+    "cat": "Pizzas",
+    "code": "64",
+    "name": "Jardineira",
+    "price": 55.0,
+    "desc": "Palmito, mussarela, milho, ervilha e tomate",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Hortaliças",
+    "cat": "Pizzas",
+    "code": "65",
+    "name": "Palmito",
+    "price": 55.0,
+    "desc": "Palmito e mussarela",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Hortaliças",
+    "cat": "Pizzas",
+    "code": "66",
+    "name": "Brócolis",
+    "price": 55.0,
+    "desc": "Brócolis, bacon e mussarela",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Hortaliças",
+    "cat": "Pizzas",
+    "code": "67",
+    "name": "Abobrinha",
+    "price": 55.0,
+    "desc": "Mussarela, abobrinha, tomate e parmesão",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Premium",
+    "cat": "Pizzas",
+    "code": "70",
+    "name": "À Moda do Cliente",
+    "price": 67.0,
+    "desc": "Escolha 5 ingredientes de sua preferência, exceto camarão, filé mignon, contra filé e mussarela de búfala",
+    "img": "",
+    "custom": true
+  },
+  {
+    "kind": "s",
+    "group": "Premium",
+    "cat": "Pizzas",
+    "code": "71",
+    "name": "À Moda do Careca",
+    "price": 80.0,
+    "desc": "Filé mignon, palmito, batata palha, mussarela ou catupiry",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Premium",
+    "cat": "Pizzas",
+    "code": "72",
+    "name": "Hot Dog",
+    "price": 65.0,
+    "desc": "Catupiry, salsicha, milho, batata palha e ketchup",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Premium",
+    "cat": "Pizzas",
+    "code": "73",
+    "name": "Gaúcha",
+    "price": 80.0,
+    "desc": "Filé mignon, milho, ervilha, palmito, tomate seco, mussarela ou catupiry",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Premium",
+    "cat": "Pizzas",
+    "code": "74",
+    "name": "Nordestina",
+    "price": 60.0,
+    "desc": "Mussarela, carne seca desfiada e cebola",
+    "img": ""
+  },
+  {
+    "kind": "s",
+    "group": "Premium",
+    "cat": "Pizzas",
+    "code": "75",
+    "name": "Strogonoff",
+    "price": 75.0,
+    "desc": "Filé mignon, molho especial, alface americana e batata palha",
+    "img": ""
+  },
+  {
+    "kind": "d",
+    "group": "Doce",
+    "cat": "Pizzas doces",
+    "code": "77",
+    "name": "Chocolate com Morango",
+    "price": 63.0,
+    "desc": "Chocolate com morango",
+    "img": "morango"
+  },
+  {
+    "kind": "d",
+    "group": "Doce",
+    "cat": "Pizzas doces",
+    "code": "78",
+    "name": "Romeu e Julieta",
+    "price": 52.0,
+    "desc": "Mussarela e goiabada cremosa",
+    "img": ""
+  },
+  {
+    "kind": "d",
+    "group": "Doce",
+    "cat": "Pizzas doces",
+    "code": "79",
+    "name": "Nutella com Morango",
+    "price": 72.5,
+    "desc": "Nutella com morango ou banana",
+    "img": ""
+  },
+  {
+    "kind": "d",
+    "group": "Doce",
+    "cat": "Pizzas doces",
+    "code": "80",
+    "name": "Dois Amores",
+    "price": 62.0,
+    "desc": "Chocolate branco e ao leite",
+    "img": ""
+  },
+  {
+    "kind": "d",
+    "group": "Doce",
+    "cat": "Pizzas doces",
+    "code": "82",
+    "name": "Frutas Vermelhas",
+    "price": 64.0,
+    "desc": "Chocolate branco e frutas vermelhas",
+    "img": ""
+  },
+  {
+    "kind": "d",
+    "group": "Doce",
+    "cat": "Pizzas doces",
+    "code": "N3",
+    "name": "Pistache com Morango",
+    "price": 55.0,
+    "desc": "Creme de pistache com morango",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas salgadas",
+    "cat": "Esfihas salgadas",
+    "code": "01",
+    "name": "Carne",
+    "price": 4.5,
+    "desc": "Esfiha salgada · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas salgadas",
+    "cat": "Esfihas salgadas",
+    "code": "02",
+    "name": "Queijo",
+    "price": 5.5,
+    "desc": "Esfiha salgada · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas salgadas",
+    "cat": "Esfihas salgadas",
+    "code": "03",
+    "name": "Dois Queijos",
+    "price": 6.0,
+    "desc": "Esfiha salgada · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas salgadas",
+    "cat": "Esfihas salgadas",
+    "code": "04",
+    "name": "Três Queijos",
+    "price": 9.0,
+    "desc": "Esfiha salgada · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas salgadas",
+    "cat": "Esfihas salgadas",
+    "code": "05",
+    "name": "Quatro Queijos",
+    "price": 10.0,
+    "desc": "Esfiha salgada · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas salgadas",
+    "cat": "Esfihas salgadas",
+    "code": "06",
+    "name": "Catupiry Puro",
+    "price": 6.0,
+    "desc": "Esfiha salgada · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas salgadas",
+    "cat": "Esfihas salgadas",
+    "code": "07",
+    "name": "Calabresa",
+    "price": 5.0,
+    "desc": "Esfiha salgada · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas salgadas",
+    "cat": "Esfihas salgadas",
+    "code": "08",
+    "name": "Bauru",
+    "price": 7.0,
+    "desc": "Esfiha salgada · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas salgadas",
+    "cat": "Esfihas salgadas",
+    "code": "09",
+    "name": "Frango",
+    "price": 6.0,
+    "desc": "Esfiha salgada · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas salgadas",
+    "cat": "Esfihas salgadas",
+    "code": "10",
+    "name": "Atum com Catupiry",
+    "price": 7.0,
+    "desc": "Esfiha salgada · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas salgadas",
+    "cat": "Esfihas salgadas",
+    "code": "11",
+    "name": "Atum",
+    "price": 5.0,
+    "desc": "Esfiha salgada · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas salgadas",
+    "cat": "Esfihas salgadas",
+    "code": "12",
+    "name": "Escarola",
+    "price": 6.0,
+    "desc": "Esfiha salgada · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas salgadas",
+    "cat": "Esfihas salgadas",
+    "code": "13",
+    "name": "Carne Seca com Queijo",
+    "price": 7.0,
+    "desc": "Esfiha salgada · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas salgadas",
+    "cat": "Esfihas salgadas",
+    "code": "14",
+    "name": "Palmito",
+    "price": 7.0,
+    "desc": "Esfiha salgada · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas salgadas",
+    "cat": "Esfihas salgadas",
+    "code": "15",
+    "name": "Calabresa com Queijo",
+    "price": 7.5,
+    "desc": "Esfiha salgada · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas salgadas",
+    "cat": "Esfihas salgadas",
+    "code": "16",
+    "name": "Calabresa com Catupiry",
+    "price": 7.5,
+    "desc": "Esfiha salgada · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas salgadas",
+    "cat": "Esfihas salgadas",
+    "code": "17",
+    "name": "Bacon",
+    "price": 7.0,
+    "desc": "Esfiha salgada · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas salgadas",
+    "cat": "Esfihas salgadas",
+    "code": "18",
+    "name": "Brócolis com Queijo",
+    "price": 6.0,
+    "desc": "Esfiha salgada · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas salgadas",
+    "cat": "Esfihas salgadas",
+    "code": "19",
+    "name": "Milho",
+    "price": 7.0,
+    "desc": "Esfiha salgada · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas salgadas",
+    "cat": "Esfihas salgadas",
+    "code": "20",
+    "name": "Cheddar com Bacon",
+    "price": 7.0,
+    "desc": "Esfiha salgada · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas salgadas",
+    "cat": "Esfihas salgadas",
+    "code": "21",
+    "name": "Escarola com Bacon",
+    "price": 7.0,
+    "desc": "Esfiha salgada · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas salgadas",
+    "cat": "Esfihas salgadas",
+    "code": "22",
+    "name": "Brócolis com Catupiry e Bacon",
+    "price": 7.0,
+    "desc": "Esfiha salgada · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas salgadas",
+    "cat": "Esfihas salgadas",
+    "code": "23",
+    "name": "Frango com Queijo",
+    "price": 6.0,
+    "desc": "Esfiha salgada · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas salgadas",
+    "cat": "Esfihas salgadas",
+    "code": "24",
+    "name": "Palmito com Catupiry",
+    "price": 7.0,
+    "desc": "Esfiha salgada · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas salgadas",
+    "cat": "Esfihas salgadas",
+    "code": "25",
+    "name": "Mineira",
+    "price": 10.0,
+    "desc": "Esfiha salgada · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas salgadas",
+    "cat": "Esfihas salgadas",
+    "code": "26",
+    "name": "Carne com Queijo",
+    "price": 6.5,
+    "desc": "Esfiha salgada · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas salgadas",
+    "cat": "Esfihas salgadas",
+    "code": "27",
+    "name": "Queijo com Alho Frito",
+    "price": 8.0,
+    "desc": "Esfiha salgada · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas salgadas",
+    "cat": "Esfihas salgadas",
+    "code": "28",
+    "name": "Peito de Peru com Queijo",
+    "price": 10.0,
+    "desc": "Esfiha salgada · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas salgadas",
+    "cat": "Esfihas salgadas",
+    "code": "29",
+    "name": "Brócolis com Catupiry",
+    "price": 7.0,
+    "desc": "Esfiha salgada · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas salgadas",
+    "cat": "Esfihas salgadas",
+    "code": "30",
+    "name": "Lombo com Queijo",
+    "price": 8.0,
+    "desc": "Esfiha salgada · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas salgadas",
+    "cat": "Esfihas salgadas",
+    "code": "31",
+    "name": "Brócolis com Bacon",
+    "price": 7.0,
+    "desc": "Esfiha salgada · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas salgadas",
+    "cat": "Esfihas salgadas",
+    "code": "32",
+    "name": "Calabresa Fatiada com Cebola",
+    "price": 6.0,
+    "desc": "Esfiha salgada · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas salgadas",
+    "cat": "Esfihas salgadas",
+    "code": "33",
+    "name": "Catupiry com Milho",
+    "price": 6.0,
+    "desc": "Esfiha salgada · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas salgadas",
+    "cat": "Esfihas salgadas",
+    "code": "34",
+    "name": "Só Frango",
+    "price": 4.0,
+    "desc": "Esfiha salgada · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas salgadas",
+    "cat": "Esfihas salgadas",
+    "code": "35",
+    "name": "Atum com Queijo",
+    "price": 7.0,
+    "desc": "Esfiha salgada · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas salgadas",
+    "cat": "Esfihas salgadas",
+    "code": "36",
+    "name": "Pepperoni",
+    "price": 8.0,
+    "desc": "Esfiha salgada · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas doces",
+    "cat": "Esfihas doces",
+    "code": "37",
+    "name": "Oreo",
+    "price": 11.0,
+    "desc": "Esfiha doce · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas doces",
+    "cat": "Esfihas doces",
+    "code": "38",
+    "name": "Ovomaltine",
+    "price": 11.0,
+    "desc": "Esfiha doce · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas doces",
+    "cat": "Esfihas doces",
+    "code": "39",
+    "name": "Doce de Leite com Amendoim",
+    "price": 8.0,
+    "desc": "Esfiha doce · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas doces",
+    "cat": "Esfihas doces",
+    "code": "40",
+    "name": "Creme Cheese com Frutas Vermelhas",
+    "price": 8.0,
+    "desc": "Esfiha doce · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas doces",
+    "cat": "Esfihas doces",
+    "code": "41",
+    "name": "Chocolate com M&M",
+    "price": 9.0,
+    "desc": "Esfiha doce · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas doces",
+    "cat": "Esfihas doces",
+    "code": "42",
+    "name": "Chocolate com Chocoball",
+    "price": 9.0,
+    "desc": "Esfiha doce · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas doces",
+    "cat": "Esfihas doces",
+    "code": "43",
+    "name": "Brigadeiro",
+    "price": 9.0,
+    "desc": "Esfiha doce · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas doces",
+    "cat": "Esfihas doces",
+    "code": "44",
+    "name": "Romeu e Julieta",
+    "price": 6.5,
+    "desc": "Esfiha doce · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas doces",
+    "cat": "Esfihas doces",
+    "code": "45",
+    "name": "Nutella com Morango",
+    "price": 10.0,
+    "desc": "Esfiha doce · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas doces",
+    "cat": "Esfihas doces",
+    "code": "46",
+    "name": "Chocolate com Morango",
+    "price": 9.0,
+    "desc": "Esfiha doce · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas doces",
+    "cat": "Esfihas doces",
+    "code": "47",
+    "name": "Chocolate com Coco Ralado",
+    "price": 9.0,
+    "desc": "Esfiha doce · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas doces",
+    "cat": "Esfihas doces",
+    "code": "48",
+    "name": "Chocolate Branco",
+    "price": 9.0,
+    "desc": "Esfiha doce · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas doces",
+    "cat": "Esfihas doces",
+    "code": "49",
+    "name": "Creme Cheese com Goiabada",
+    "price": 8.0,
+    "desc": "Esfiha doce · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas doces",
+    "cat": "Esfihas doces",
+    "code": "50",
+    "name": "Frutas Vermelhas",
+    "price": 8.0,
+    "desc": "Esfiha doce · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Esfihas doces",
+    "cat": "Esfihas doces",
+    "code": "51",
+    "name": "Branco e ao Leite",
+    "price": 9.0,
+    "desc": "Esfiha doce · unidade",
+    "img": ""
+  },
+  {
+    "kind": "item",
+    "group": "Combos de esfihas",
+    "cat": "Combos de esfihas",
+    "code": "C1",
+    "name": "Combo 1 — 12 esfihas",
+    "price": 43.0,
+    "desc": "3 carne, 3 queijo, 3 calabresa, 3 frango com catupiry",
+    "img": "",
+    "fixed": true
+  },
+  {
+    "kind": "item",
+    "group": "Combos de esfihas",
+    "cat": "Combos de esfihas",
+    "code": "C2",
+    "name": "Combo 2 — 20 esfihas",
+    "price": 65.0,
+    "desc": "5 carne, 5 queijo, 5 calabresa, 5 frango com catupiry",
+    "img": "",
+    "fixed": true
+  },
+  {
+    "kind": "item",
+    "group": "Combos de esfihas",
+    "cat": "Combos de esfihas",
+    "code": "C3",
+    "name": "Combo 3 — 30 esfihas",
+    "price": 85.0,
+    "desc": "10 carne, 10 queijo, 10 frango com catupiry",
+    "img": "",
+    "fixed": true
+  },
+  {
+    "kind": "item",
+    "group": "Combos de esfihas",
+    "cat": "Combos de esfihas",
+    "code": "C4",
+    "name": "Combo 4 — 50 esfihas",
+    "price": 150.0,
+    "desc": "10 carne, 10 queijo, 10 bauru, 10 frango com catupiry, 10 calabresa",
+    "img": "",
+    "fixed": true
+  }
+]

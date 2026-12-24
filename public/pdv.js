@@ -15,14 +15,14 @@ function pdvAvailable(p){
  return p.flavor!=null?!!flavors[p.flavor]&&!flavors[p.flavor][5]:flavors.some((f,i)=>!f[5]&&(p.size!=='mini'||[0,19,6,4,37,2,46,14,33,54].includes(i)));
 }
 function pdvProducts(){
- const q=pdvNorm(pdvSearch),items=catalogState.items.filter(p=>pdvAvailable(p)&&(pdvCategory==='Todos'||(p.type?'Pizzas':p.cat)===pdvCategory)&&pdvNorm(p.name+' '+(p.type?'Pizza '+p.size:p.cat)).includes(q));
+ const q=pdvNorm(pdvSearch),items=catalogState.items.filter(p=>pdvAvailable(p)&&(pdvCategory==='Todos'||(p.cat===pdvCategory||(p.type&&pdvCategory==='Pizzas')))&&pdvNorm([p.name,p.desc,p.group,p.code,p.type?'Pizza '+p.size:p.cat].join(' ')).includes(q));
  return items.slice(0,150).map(p=>{
  const f=p.type&&p.flavor!=null?(p.type==='s'?catalogState.savory:catalogState.sweet)[p.flavor]:null;if(f?.[5])return '';
  const price=p.type&&p.flavor==null&&p.size!=='mini'?'Montar pizza':money(cents(p.price));
  return '<button type="button" data-pdv="add" data-id="'+p.id+'" class="pdvProduct">'+(p.img?'<img src="'+esc(imageUrl(p.img))+'" alt="" loading="lazy">':'<span class="pdvProductIcon">'+(p.type?'◔':'＋')+'</span>')+'<span><b>'+esc(p.name)+'</b><small>'+esc(p.type?'Pizza '+p.size:p.cat)+'</small></span><strong>'+price+'</strong></button>'
  }).join('')||'<p class="empty">Nenhum produto encontrado.</p>';
 }
-function pdvCartRows(){return pdvCart.length?pdvCart.map((l,i)=>'<div class="pdvLine"><div><b>'+esc(l.title)+'</b><small>'+esc(l.detail)+(l.note?' · '+esc(l.note):'')+'</small><strong>'+money(pdvQuote?.lines?.[i]?.total??l.unit*l.qty)+'</strong></div><div class="pdvQty">'+pdvButton('minus','−',i,'small')+'<span>'+l.qty+'</span>'+pdvButton('plus','＋',i,'small')+pdvButton('note','Obs.',i,'small')+pdvButton('remove','×',i,'danger small')+'</div></div>').join(''):'<p class="empty">Selecione um produto para começar.</p>'}
+function pdvCartRows(){return pdvCart.length?pdvCart.map((l,i)=>'<div class="pdvLine"><div><b>'+esc(l.title)+'</b><small>'+esc(l.detail)+(l.note?' · '+esc(l.note):'')+'</small><strong>'+money(pdvQuote?.lines?.[i]?.total??l.unit*l.qty)+'</strong></div><div class="pdvQty">'+pdvButton('minus','−',i,'small')+'<span>'+l.qty+'</span>'+pdvButton('plus','＋',i,'small')+(catalogState.items[l.id]?.fixed?'':pdvButton('note','Obs.',i,'small'))+pdvButton('remove','×',i,'danger small')+'</div></div>').join(''):'<p class="empty">Selecione um produto para começar.</p>'}
 function pdvTotals(){
  const subtotal=pdvCart.reduce((a,l)=>a+l.unit*l.qty,0),fee=pdvDraft.method==='Entrega'?(shop.zones.find(z=>z.name===pdvDraft.district)?.fee||0):0;
  const q=pdvQuote||{subtotal,fee,discount:0,total:subtotal+fee};
@@ -53,16 +53,16 @@ function pdvConfigure(p){
  const c=catalogState, f=p.type==='s'?c.savory:c.sweet, opts=p.options||[], pizza=!!p.type;
  if(!pizza&&!opts.length&&!['Pastel salgado','Suco de polpa'].includes(p.name)&&!p.adultOnly){
   const existing=pdvCart.find(x=>x.id===p.id&&x.choice===0&&!x.note&&x.extra===0&&x.qty<99);
-  if(existing){existing.qty++;pdvInvalidate();pdvRefresh()}else pdvAdd({id:p.id,qty:1,choice:0,extra:0,note:'',title:p.name,detail:'',unit:cents(p.price)});
+  if(existing){existing.qty++;pdvInvalidate();pdvRefresh()}else pdvAdd({id:p.id,qty:1,choice:0,extra:0,note:'',title:p.name,detail:p.fixed?p.desc+' · Sabores fixos':'',unit:cents(p.price)});
   return;
  }
  const size=p.size||'grande',flavors=pizza?f.map((x,i)=>[i,x]).filter(([i,x])=>!x[5]&&(size!=='mini'||[0,19,6,4,37,2,46,14,33,54].includes(i))):[];
  const fopts=flavors.map(([i,x])=>[i,x[0]]);
  if(pizza&&!fopts.length){toast('Nenhum sabor disponível.',true);return}
  const body=pizza?
- select('Tamanho','size',['mini','calzone'].includes(size)?[[size,size]]:[['grande','Grande'],['broto','Broto']],size)+select('Primeiro sabor','flavor1',fopts,p.flavor??fopts[0][0])+select('Segundo sabor (opcional)','flavor2',[['','Inteira'],...fopts],'')+select('Borda','border',c.borders.map((x,i)=>[i,x]).filter(([i,x])=>!x[2]).map(([i,x])=>[i,x[0]+' · '+money(cents(x[1]))]),0):
+ select('Tamanho','size',c.largeOnly?[['grande','Grande · 8 fatias']]:['mini','calzone'].includes(size)?[[size,size]]:[['grande','Grande'],['broto','Broto']],size)+select('Primeiro sabor','flavor1',fopts,p.flavor??fopts[0][0])+select('Segundo sabor (opcional)','flavor2',[['','Inteira'],...fopts],'')+select('Borda','border',c.borders.map((x,i)=>[i,x]).filter(([i,x])=>!x[2]).map(([i,x])=>[i,x[0]+' · '+money(cents(x[1]))]),0):
  (opts.length?select('Opção','choice',opts.map((o,i)=>[i,o[0]+' · '+money(cents(o[1]))]),0):'')+(p.name==='Pastel salgado'?select('Adicional','extra',[[0,'Sem adicional'],[5,'Catupiry original + R$ 5']],0):p.name==='Suco de polpa'?select('Adicional','extra',[[0,'Sem adicional'],[1,'Com leite + R$ 1']],0):'');
- openModal('Adicionar '+p.name,'<form id="pdvItem" data-id="'+p.id+'"><div class="formGrid">'+body+field('Quantidade','qty',1,'number','required min="1" max="99" step="1"')+area('Observação','note','','maxlength="240" rows="2"')+'</div><div class="formFooter"><button type="submit" class="primary">Adicionar ao pedido</button></div></form>');
+ openModal('Adicionar '+p.name,'<form id="pdvItem" data-id="'+p.id+'"><div class="formGrid">'+body+field('Quantidade','qty',1,'number','required min="1" max="99" step="1"')+area('Observação (pizza À Moda do Cliente: 5 ingredientes separados por vírgula)','note','','maxlength="240" rows="2"')+'</div><div class="formFooter"><button type="submit" class="primary">Adicionar ao pedido</button></div></form>');
  if(pizza){const form=$('#pdvItem');const sync=()=>{const s=form.elements.size.value,half=['grande','broto'].includes(s),border=half&&!(p.type==='d'&&s==='grande');form.elements.flavor2.disabled=!half;if(!half)form.elements.flavor2.value='';form.elements.border.disabled=!border;if(!border)form.elements.border.value='0'};form.elements.size.addEventListener('change',sync);sync()}
 }
 function pdvRequest(){const {paymentConfirmed,...d}=pdvDraft;return {...d,change:d.change===''?0:cents(d.change),cart:pdvCart.map(({title,detail,unit,adultOnly,...l})=>l)}}

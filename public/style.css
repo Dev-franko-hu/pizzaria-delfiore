@@ -15,3 +15,7 @@ html:has(dialog[open]){overflow:hidden}dialog{padding:0;border:0;color:inherit;b
 @media(min-width:701px) and (max-width:1050px){.account{gap:15px}.favoritesNav{white-space:nowrap}}
 
 @media(min-width:701px){.account{flex:none}.account .desktop{white-space:nowrap}.address{min-width:0}}
+
+/* Cardápio Delfiore: famílias de sabores */
+.menuGroup{font-size:1.1rem;margin:1.2rem 0 .65rem;color:var(--red,#a30c25)}
+.card .details{min-height:118px}

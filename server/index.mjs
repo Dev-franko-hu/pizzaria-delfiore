@@ -1,6 +1,7 @@
 import http from 'node:http';
 import * as database from './database.mjs';
 import assetNames from './assets.json' with {type:'json'};
+import {importNewMenu,isCustomFlavor,validCustomIngredients} from './menu-import.mjs';
 import {enqueueOrderPrint,enqueueCancellation,printingAdmin,printingAdminAction,claimPrint,acknowledgePrint} from './printing.mjs';
 import {randomBytes, randomUUID, scryptSync, timingSafeEqual, createHash} from 'node:crypto';
 import {readFileSync, existsSync, statSync} from 'node:fs';
@@ -68,16 +69,18 @@ async function orderQuote(body,staff=false){
     const qty=int(i.qty,'Quantidade',1,99), note=str(i.note??'','Observação',240);
     let name=p.name, detail='', unit=cents(p.price), flavorNames=[], shape;
     if(p.type){
-      const size=i.size;check(sizeLabels[size]&&(p.size==='mini'||p.size==='calzone'?size===p.size:['grande','broto'].includes(size)),'Tamanho inválido.');
+      const size=i.size;check(!c.largeOnly||size==='grande','O cardápio oferece apenas pizzas grandes (8 fatias).');check(sizeLabels[size]&&(p.size==='mini'||p.size==='calzone'?size===p.size:['grande','broto'].includes(size)),'Tamanho inválido.');
       const f=p.type==='s'?c.savory:c.sweet;check(p.flavor==null||(f[p.flavor]&&!f[p.flavor][5]&&!f[p.flavor][6]),'Sabor indisponível.',409);const max=['grande','broto'].includes(size)?2:1, fs=arr(i.flavors,max);check(fs.length>=1&&new Set(fs).size===fs.length,'Escolha sabores diferentes.');
       const prices=fs.map(j=>{int(j,'Sabor',0,f.length-1);check(!f[j][5]&&!f[j][6],'Sabor indisponível.',409);if(size==='mini')check([0,19,6,4,37,2,46,14,33,54].includes(j),'Sabor não disponível para mini pizza.');return size==='mini'?cents(p.price):cents(f[j][size==='broto'?3:2])});
+      if(fs.some(j=>isCustomFlavor(f[j])))check(validCustomIngredients(note),'Informe 5 ingredientes diferentes, separados por vírgula, sem camarão, filé mignon, contrafilé ou mussarela de búfala.');
       const bi=int(i.border??0,'Borda',0,c.borders.length-1);check(!c.borders[bi][2]&&!c.borders[bi][3],'Borda indisponível.',409);check(bi===0||(max===2&&!(p.type==='d'&&size==='grande')),'Borda não disponível para este tamanho.');
       unit=Math.max(...prices)+cents(c.borders[bi][1]);flavorNames=fs.map(j=>f[j][0]);name=sizeLabels[size]+' · '+flavorNames.join(' / ');detail=c.borders[bi][0];
       shape={size,flavors:fs,border:bi};
     }else{
+      if(p.fixed)check(!note,'Os sabores dos combos não podem ser alterados.');
       const opts=p.options||[], choice=int(i.choice??0,'Opção',0,Math.max(0,opts.length-1));
       const extra=i.extra??0;const allowed=p.name==='Pastel salgado'?[0,5]:p.name==='Suco de polpa'?[0,1]:[0];check(allowed.includes(extra),'Adicional inválido.');
-      unit+=cents(opts[choice]?.[1]||0)+cents(extra);detail=[opts[choice]?.[0],extra===5?'Catupiry original':extra===1?'Com leite':''].filter(Boolean).join(' · ');shape={choice,extra};
+      unit+=cents(opts[choice]?.[1]||0)+cents(extra);detail=[opts[choice]?.[0],extra===5?'Catupiry original':extra===1?'Com leite':''].filter(Boolean).join(' · ');if(p.fixed)detail=p.desc+' · Sabores fixos';shape={choice,extra};
     }
     subtotal+=unit*qty;check(subtotal<=10000000,'Valor do pedido acima do limite.');
     return {id,qty,name,detail,note,unit,total:unit*qty,...shape};
@@ -237,16 +240,18 @@ async function editCatalog(b){
       p=c.items[id]||{id,options:[]};
       check(c.categories.includes(b.cat)||b.cat==='Sabores','Categoria inválida.');
       const next={...p,id,name:str(b.name,'Produto',100,1),desc:str(b.desc,'Descrição',400),price:cents(b.price,'Preço')/100,img:await imageValue(b.img),cat:b.cat,archived:flag(b.archived)};
-      if(!p.type){next.options=options(b.options||[]);next.adultOnly=b.adultOnly===true;}
+      if(!p.type){next.options=p.fixed?[]:options(b.options||[]);next.adultOnly=b.adultOnly===true;}
       c.items[id]=next;
       if(p.type&&p.flavor!=null){const f=(p.type==='s'?c.savory:c.sweet)[p.flavor]; f[0]=next.name;f[1]=next.desc;f[p.size==='broto'?3:2]=next.price;f[4]=next.img;}
     }else if(b.kind==='flavor'){
       check(['s','d'].includes(b.type),'Tipo inválido.');
       const list=b.type==='s'?c.savory:c.sweet,idx=b.id===null?list.length:int(b.id,'Sabor',0,list.length-1);
-      const f=[str(b.name,'Sabor',100,1),str(b.desc,'Descrição',400),cents(b.large,'Preço grande')/100,cents(b.small,'Preço broto')/100,await imageValue(b.img),flag(b.archived)];
+      const meta=list[idx]?.[7];
+      const f=[str(b.name,'Sabor',100,1),str(b.desc,'Descrição',400),cents(b.large,'Preço grande')/100,c.largeOnly?0:cents(b.small,'Preço broto')/100,await imageValue(b.img),flag(b.archived)];
+      if(meta){f[6]=false;f[7]=meta;}
       list[idx]=f;
       const matches=c.items.filter(p=>p.type===b.type&&p.flavor===idx);
-      if(!matches.length)c.items.push({id:c.items.length,name:f[0],desc:f[1],price:f[2],img:f[4],type:b.type,size:'grande',flavor:idx,cat:'Sabores',archived:f[5]});
+      if(!matches.length)c.items.push({id:c.items.length,name:f[0],desc:f[1],price:f[2],img:f[4],type:b.type,size:'grande',flavor:idx,cat:c.largeOnly?(b.type==='s'?'Pizzas':'Pizzas doces'):'Sabores',options:[],archived:f[5]});
       else for(const p of matches){p.name=f[0];p.desc=f[1];p.price=p.size==='broto'?f[3]:f[2];p.img=f[4];p.archived=f[5]}
     }else if(b.kind==='border'){
       const i=b.id===null?c.borders.length:int(b.id,'Borda',1,c.borders.length-1);c.borders[i]=[str(b.name,'Borda',100,1),cents(b.price,'Preço')/100,flag(b.archived)];
@@ -350,7 +355,7 @@ export async function handler(req,res){
       if(p==='/api/admin/printing'&&m==='GET')return json(res,200,await printingAdmin());
       if(p==='/api/admin/printing'&&m==='POST')return json(res,200,await printingAdminAction(await body(req)));
       if(p==='/api/admin/catalog'&&m==='GET')return json(res,200,await catalog());
-      if(p==='/api/admin/catalog'&&m==='POST')return json(res,200,await editCatalog(await body(req)));
+      if(p==='/api/admin/catalog'&&m==='POST'){const b=await body(req);return json(res,200,b.action==='import-new-menu'?await importNewMenu(b.confirmed):await editCatalog(b));}
       if(p==='/api/admin/inventory'&&m==='GET')return json(res,200,{inventory:await all('SELECT * FROM inventory ORDER BY label'),defs:[],movements:await all('SELECT m.*,i.label FROM movements m JOIN inventory i ON i.sku=m.sku ORDER BY m.id DESC LIMIT 500')});
       if(p==='/api/admin/inventory'&&m==='POST')fail('Controle de estoque desativado.',410);
       if(p==='/api/admin/coupons'&&m==='GET')return json(res,200,await all("SELECT c.*,(SELECT COUNT(*) FROM orders WHERE status<>'canceled' AND json_extract(payload,'$.coupon')=c.code) uses FROM coupons c ORDER BY c.code"));
