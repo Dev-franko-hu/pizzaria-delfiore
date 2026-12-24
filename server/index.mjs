@@ -28,14 +28,15 @@ const sizeLabels={grande:'Pizza grande',broto:'Pizza broto',mini:'Mini pizza',ca
 const catalog=()=>read('catalog'), settings=()=>read('settings');
 // Weekly schedule in Sao Paulo local time; intervals can cross midnight.
 function scheduledOpen(s, now=new Date()){
- if(!s.scheduleEnabled)return !!s.acceptingOrders;
+ if(!s.scheduleEnabled||!Array.isArray(s.schedule)||s.schedule.length!==7)return false;
  if(!s.acceptingOrders)return false;
  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/Sao_Paulo',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now).map(p=>[p.type,p.value]));
  const day=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].indexOf(parts.weekday), minute=Number(parts.hour)*60+Number(parts.minute);
  const mins=t=>Number(t.slice(0,2))*60+Number(t.slice(3));
+ const valid=d=>d?.enabled===true&&typeof d.open==='string'&&typeof d.close==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(d.open)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(d.close)&&d.open!==d.close;
  const today=s.schedule?.[day],prev=s.schedule?.[(day+6)%7];
- if(today?.enabled){const a=mins(today.open),b=mins(today.close);if(a<b?minute>=a&&minute<b:minute>=a)return true}
- if(prev?.enabled){const a=mins(prev.open),b=mins(prev.close);if(a>b&&minute<b)return true}
+ if(valid(today)){const a=mins(today.open),b=mins(today.close);if(a<b?minute>=a&&minute<b:minute>=a)return true}
+ if(valid(prev)){const a=mins(prev.open),b=mins(prev.close);if(a>b&&minute<b)return true}
  return false;
 }
 
@@ -147,6 +148,7 @@ async function makeOrder(body,staff=false){
     const paid=staff&&body.paymentConfirmed===true?1:0;
     const s=await settings(),p={...q,reserved,history:[{status:'new',at:timestamp}],notes:'',pixKey:s.pixKey,pixName:s.pixName,pickupAddress:s.address};
     p.ageConfirmed=body.ageConfirmed===true;
+    check(staff||scheduledOpen(s),'A pizzaria está fechada para novos pedidos. Seu pedido não foi registrado.',409);
     await run('INSERT INTO orders(id,token,request_id,request_hash,status,payment,paid,total,created,updated,payload) VALUES(?,?,?,?,?,?,?,?,?,?,?)',id,token,requestId,requestHash,'new',q.payment,paid,q.total,timestamp,timestamp,JSON.stringify(p));
     await enqueueOrderPrint(id);
     if(paid&&q.total)await run('INSERT INTO ledger(kind,amount,label,method,order_id,created) VALUES(?,?,?,?,?,?)','sale',q.total,'Recebimento PDV '+id,q.payment,id,timestamp);
