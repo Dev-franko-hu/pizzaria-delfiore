@@ -15,11 +15,11 @@ function pdvAvailable(p){
  return p.flavor!=null?!!flavors[p.flavor]&&!flavors[p.flavor][5]:flavors.some((f,i)=>!f[5]&&(p.size!=='mini'||[0,19,6,4,37,2,46,14,33,54].includes(i)));
 }
 function pdvProducts(){
- const q=pdvNorm(pdvSearch),items=catalogState.items.filter(p=>pdvAvailable(p)&&(pdvCategory==='Todos'||(p.cat===pdvCategory||(p.type&&pdvCategory==='Pizzas')))&&pdvNorm([p.name,p.desc,p.group,p.code,p.type?'Pizza '+p.size:p.cat].join(' ')).includes(q));
+ const q=pdvNorm(pdvSearch),items=catalogState.items.filter(p=>pdvAvailable(p)&&(pdvCategory==='Todos'||(p.cat===pdvCategory||(p.type&&pdvCategory==='Pizzas')))&&pdvNorm([p.name,p.desc,p.group,p.code,Number(p.code)||'',p.type?'Pizza '+p.size:p.cat].join(' ')).includes(q));
  return items.slice(0,150).map(p=>{
  const f=p.type&&p.flavor!=null?(p.type==='s'?catalogState.savory:catalogState.sweet)[p.flavor]:null;if(f?.[5])return '';
  const price=p.type&&p.flavor==null&&p.size!=='mini'?'Montar pizza':money(cents(p.price));
- return '<button type="button" data-pdv="add" data-id="'+p.id+'" class="pdvProduct">'+(p.img?'<img src="'+esc(imageUrl(p.img))+'" alt="" loading="lazy">':'<span class="pdvProductIcon">'+(p.type?'◔':'＋')+'</span>')+'<span><b>'+esc(p.name)+'</b><small>'+esc(p.type?'Pizza '+p.size:p.cat)+'</small></span><strong>'+price+'</strong></button>'
+ return '<button type="button" data-pdv="add" data-id="'+p.id+'" class="pdvProduct">'+'<span><b>'+esc((p.code?p.code+' · ':'')+p.name)+'</b><small>'+esc(p.type?'Pizza '+p.size:p.cat)+'</small></span><strong>'+price+'</strong></button>'
  }).join('')||'<p class="empty">Nenhum produto encontrado.</p>';
 }
 function pdvCartRows(){return pdvCart.length?pdvCart.map((l,i)=>'<div class="pdvLine"><div><b>'+esc(l.title)+'</b><small>'+esc(l.detail)+(l.note?' · '+esc(l.note):'')+'</small><strong>'+money(pdvQuote?.lines?.[i]?.total??l.unit*l.qty)+'</strong></div><div class="pdvQty">'+pdvButton('minus','−',i,'small')+'<span>'+l.qty+'</span>'+pdvButton('plus','＋',i,'small')+(catalogState.items[l.id]?.fixed?'':pdvButton('note','Obs.',i,'small'))+pdvButton('remove','×',i,'danger small')+'</div></div>').join(''):'<p class="empty">Selecione um produto para começar.</p>'}
