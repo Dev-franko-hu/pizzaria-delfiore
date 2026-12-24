@@ -364,7 +364,7 @@ export async function handler(req,res){
       if(p==='/api/admin/overview'&&m==='GET')return json(res,200,await overview(u));
       if(p==='/api/admin/orders'&&m==='GET'){const [from,to]=dateRange(u);return json(res,200,(await all("SELECT * FROM orders WHERE "+localDateSQL+" BETWEEN ? AND ? ORDER BY created DESC LIMIT 10000",from,to)).map(o=>orderOut(o,true)))}
       if(/^\/api\/admin\/orders\/E[A-F0-9]{10}$/.test(p)&&m==='POST')return json(res,200,await alterOrder(p.split('/').at(-1),await body(req)));
-      if(p==='/api/admin/settings'&&m==='GET')return json(res,200,await settings());
+      if(p==='/api/admin/settings'&&m==='GET'){const s=await settings();return json(res,200,{...s,effectiveOpen:scheduledOpen(s)});}
       if(p==='/api/admin/settings'&&m==='POST')return json(res,200,await updateSettings(await body(req)));
       if(p==='/api/admin/printing'&&m==='GET')return json(res,200,await printingAdmin());
       if(p==='/api/admin/printing'&&m==='POST')return json(res,200,await printingAdminAction(await body(req)));
