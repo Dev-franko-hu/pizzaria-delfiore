@@ -1,0 +1,13 @@
+/* Emblema Delfiore restaurado, otimizado para web e com transparência real.
+   Mantém a silhueta original da marca sem cartões ou fundos brancos. */
+.officialLogo{--logo-width:140px;display:inline-block;vertical-align:middle;width:var(--logo-width);max-width:100%;aspect-ratio:740/605;flex:none;background:transparent;line-height:0}
+.officialLogo>img{display:block;width:100%!important;height:100%!important;max-width:100%!important;object-fit:contain;mix-blend-mode:normal!important;border-radius:0!important;background:transparent!important;filter:drop-shadow(0 3px 7px #20040e33)}
+.hero .brand h1{line-height:0}
+.heroLogo{--logo-width:clamp(184px,18vw,248px)}
+.heroLogo>img{filter:drop-shadow(0 6px 13px #16000870)}
+.footerLogo{--logo-width:116px}
+.trackingLogo{--logo-width:156px}
+.loginLogo{--logo-width:174px;margin:0 auto 16px;display:block}
+.sidebarLogo{--logo-width:59px;flex:0 0 59px}
+.sidebarLogo>img{filter:drop-shadow(0 2px 4px #0005)}
+@media(max-width:700px){.heroLogo{--logo-width:clamp(142px,39vw,160px)}.hero .brand{padding-top:14px}.footerLogo{--logo-width:100px}}
