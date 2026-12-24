@@ -64,6 +64,21 @@ function ensureBrand(){
   return brandReady;
 }
 
+let officialHoursReady;
+async function applyOfficialHours(){
+ const key='delfiore_official_hours_20261224_v1';
+ if(await read(key))return;
+ await tx(async()=>{
+  if(await read(key))return;
+  const s=await settings();
+  s.scheduleEnabled=true;
+  s.schedule=Array.from({length:7},(_,i)=>({enabled:i!==1,open:'18:00',close:'00:00'}));
+  s.hours=['Segunda-feira: Fechado','Terça-feira: 18h às 00h','Quarta-feira: 18h às 00h','Quinta-feira: 18h às 00h','Sexta-feira: 18h às 00h','Sábado: 18h às 00h','Domingo: 18h às 00h'].join('\n');
+  await write('settings',s);await write(key,true);await event('horários oficiais atualizados');
+ });
+}
+function ensureOfficialHours(){if(!officialHoursReady)officialHoursReady=applyOfficialHours().catch(e=>{officialHoursReady=undefined;throw e});return officialHoursReady;}
+
 async function publicCatalog(){
   const c=await catalog();for(const p of c.items)if(p.type&&p.flavor==null&&p.size!=='mini'){const prices=(p.type==='s'?c.savory:c.sweet).filter(f=>!f[5]).map(f=>f[p.size==='broto'?3:2]);if(prices.length)p.price=Math.min(...prices)}return {...c,stock:[]};
 }
@@ -333,7 +348,7 @@ export async function handler(req,res){
       if(route==='health')p='/health';else if(route.startsWith('media/'))p='/'+route;else if(route.startsWith('api/'))p='/'+route;
     }
     if(m!=='GET'&&m!=='HEAD')checkOrigin(req);
-    if(p.startsWith('/api/')||p==='/health'||p.startsWith('/media/')){await ensureInitialized();await ensureBrand()}
+    if(p.startsWith('/api/')||p==='/health'||p.startsWith('/media/')){await ensureInitialized();await ensureBrand();await ensureOfficialHours()}
     if(p==='/health'&&m==='GET'){await get('SELECT 1');return json(res,200,{ok:true})}
     if(p==='/api/menu'&&m==='GET')return json(res,200,{catalog:await publicCatalog(),settings:await publicSettings()});
     if(p==='/api/quote'&&m==='POST'){await limit('quote:'+clientKey(req),300,60000);const q=await orderQuote(await body(req));delete q.customer;delete q.address;return json(res,200,q)}
