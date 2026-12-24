@@ -68,7 +68,7 @@ async function publicCatalog(){
   const c=await catalog();for(const p of c.items)if(p.type&&p.flavor==null&&p.size!=='mini'){const prices=(p.type==='s'?c.savory:c.sweet).filter(f=>!f[5]).map(f=>f[p.size==='broto'?3:2]);if(prices.length)p.price=Math.min(...prices)}return {...c,stock:[]};
 }
 async function publicSettings(){
-  const s=await settings();return {name:s.name,acceptingOrders:scheduledOpen(s),delivery:s.delivery,pickup:s.pickup,address:s.address,phone:s.phone,hours:s.hours,deliveryEta:s.deliveryEta,pickupEta:s.pickupEta,city:s.city,zones:s.zones,minimum:s.minimum,payments:s.payments.filter(p=>p!=='pix'||s.pixKey),privacy:s.privacy};
+  const s=await settings();return {name:s.name,acceptingOrders:scheduledOpen(s),scheduleEnabled:!!s.scheduleEnabled,orderingEnabled:!!s.acceptingOrders,schedule:s.schedule||[],serverTime:new Date().toISOString(),delivery:s.delivery,pickup:s.pickup,address:s.address,phone:s.phone,hours:s.hours,deliveryEta:s.deliveryEta,pickupEta:s.pickupEta,city:s.city,zones:s.zones,minimum:s.minimum,payments:s.payments.filter(p=>p!=='pix'||s.pixKey),privacy:s.privacy};
 }
 async function orderQuote(body,staff=false){
   const c=await catalog(),s=await settings();
