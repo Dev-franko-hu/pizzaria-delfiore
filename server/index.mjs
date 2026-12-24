@@ -79,6 +79,25 @@ async function applyOfficialHours(){
 }
 function ensureOfficialHours(){if(!officialHoursReady)officialHoursReady=applyOfficialHours().catch(e=>{officialHoursReady=undefined;throw e});return officialHoursReady;}
 
+let extrasReady;
+async function applyMenuExtras(){
+ const key='delfiore_bebidas_sobremesa_v1';
+ if(await read(key))return;
+ await tx(async()=>{
+  if(await read(key))return;
+  const c=await catalog();
+  if(!c||!Array.isArray(c.items)||!Array.isArray(c.categories))throw Error('Cardápio inválido.');
+  const rows=[["Bebidas - 2 litros","Coca-Cola",18,"2 litros"],["Bebidas - 2 litros","Guaraná Antarctica",15,"2 litros"],["Bebidas - 2 litros","Fanta Laranja ou Uva",15,"2 litros"],["Bebidas - 2 litros","Convenção Guaraná",10,"2 litros"],["Bebidas - 2 litros","Convenção Frutaina",10,"2 litros"],["Bebidas - 2 litros","Suco Del Valle Uva ou Laranja",18,"2 litros"],["Bebidas - lata","Coca-Cola",7,"Lata"],["Bebidas - lata","Guaraná",7,"Lata"],["Bebidas - lata","Suco Del Valle",7,"Lata"],["Sobremesas","Cone de Chocolate",10,""]];
+  for(const [cat,name,price,desc] of rows){
+   if(!c.categories.includes(cat))c.categories.push(cat);
+   if(c.items.some(p=>!p.deleted&&p.cat===cat&&p.name===name))continue;
+   c.items.push({id:c.items.length,cat,name,price,desc,img:'',options:[],archived:false});
+  }
+  await write('catalog',c);await write(key,true);await event('bebidas e sobremesa adicionadas');
+ });
+}
+function ensureMenuExtras(){if(!extrasReady)extrasReady=applyMenuExtras().catch(e=>{extrasReady=undefined;throw e});return extrasReady;}
+
 async function publicCatalog(){
   const c=await catalog();for(const p of c.items)if(p.type&&p.flavor==null&&p.size!=='mini'){const prices=(p.type==='s'?c.savory:c.sweet).filter(f=>!f[5]).map(f=>f[p.size==='broto'?3:2]);if(prices.length)p.price=Math.min(...prices)}return {...c,stock:[]};
 }
@@ -348,7 +367,7 @@ export async function handler(req,res){
       if(route==='health')p='/health';else if(route.startsWith('media/'))p='/'+route;else if(route.startsWith('api/'))p='/'+route;
     }
     if(m!=='GET'&&m!=='HEAD')checkOrigin(req);
-    if(p.startsWith('/api/')||p==='/health'||p.startsWith('/media/')){await ensureInitialized();await ensureBrand();await ensureOfficialHours()}
+    if(p.startsWith('/api/')||p==='/health'||p.startsWith('/media/')){await ensureInitialized();await ensureBrand();await ensureOfficialHours();await ensureMenuExtras()}
     if(p==='/health'&&m==='GET'){await get('SELECT 1');return json(res,200,{ok:true})}
     if(p==='/api/menu'&&m==='GET')return json(res,200,{catalog:await publicCatalog(),settings:await publicSettings()});
     if(p==='/api/quote'&&m==='POST'){await limit('quote:'+clientKey(req),300,60000);const q=await orderQuote(await body(req));delete q.customer;delete q.address;return json(res,200,q)}
