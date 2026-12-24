@@ -24,3 +24,5 @@
 @media print{ @page{margin:4mm} body.printOrder .pdvReceipt{width:100%;max-width:74mm;margin:0 auto;font-size:11pt;overflow-wrap:anywhere} body.printOrder .pdvReceipt h2{font-size:13pt} body.printOrder .modalHead{display:none} body.printOrder #modalContent{padding:0} body.printOrder .pdvReceipt .lineItem{break-inside:avoid} }
 
 aside{overflow-y:auto;overscroll-behavior:contain} #navigation{flex-shrink:0}
+
+#navigation .navIcon{width:22px;height:22px;flex:0 0 22px;color:#e8cbd3}#navigation button{min-height:48px;gap:12px;border-radius:10px}#navigation button.active .navIcon,#navigation button:hover .navIcon{color:#fff}#navigation button:focus-visible{outline:2px solid #f2c58a;outline-offset:2px}
