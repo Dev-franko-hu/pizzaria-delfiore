@@ -24,7 +24,7 @@ async function preparedRequest(body){
 }
 function forgetPending(){save('pending-order',null);pendingFingerprint=null}
 
-async function loadCatalog(){const res=await api('/api/menu');({items,savory,sweet,borders,categories:cats}=res.catalog);largeOnly=!!res.catalog.largeOnly;store=res.settings;document.title=(store.name||'Pizzaria Delfiore')+' · Cardápio digital';const footerName=document.querySelector('footer p');if(footerName)footerName.textContent=(store.name||'Pizzaria Delfiore')+' · Cardápio digital';payKeys=store.payments;cart=cart.filter(availableLine);fav=fav.filter(i=>items[i]&&!items[i].deleted);save('fav',fav);$('#storeNotice').hidden=store.acceptingOrders;$('#storeNotice').textContent='No momento estamos com os pedidos fechados. Você pode consultar o cardápio.';$('#deliveryInfo').textContent=store.delivery?'Entrega · '+store.deliveryEta:'Entrega indisponível';$('#pickupInfo').textContent=store.pickup?'Retirada · '+store.pickupEta:'Retirada indisponível';draw()}
+async function loadCatalog(){const res=await api('/api/menu');({items,savory,sweet,borders,categories:cats}=res.catalog);largeOnly=!!res.catalog.largeOnly;store=res.settings;document.title=(store.name||'Pizzaria Delfiore')+' · Cardápio digital';const footerName=document.querySelector('footer p');if(footerName)footerName.textContent=(store.name||'Pizzaria Delfiore')+' · Cardápio digital';payKeys=store.payments;cart=cart.filter(availableLine);fav=fav.filter(i=>items[i]&&!items[i].deleted);save('fav',fav);$('#storeNotice').hidden=store.acceptingOrders;const day=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].indexOf(new Intl.DateTimeFormat('en-US',{timeZone:'America/Sao_Paulo',weekday:'short'}).format(new Date(store.serverTime||Date.now())));const today=store.schedule?.[day];$('#storeNotice').textContent='No momento estamos com os pedidos fechados. '+(store.orderingEnabled&&store.scheduleEnabled&&today?.enabled?'Horário de hoje: '+today.open+' às '+today.close+'. ':'')+'Você pode consultar o cardápio.';$('#deliveryInfo').textContent=store.delivery?'Entrega · '+store.deliveryEta:'Entrega indisponível';$('#pickupInfo').textContent=store.pickup?'Retirada · '+store.pickupEta:'Retirada indisponível';draw()}
 
 function price(i){const p=items[i.id];return p.type?(i.size==='mini'?p.price:Math.max(p.flavor===null?p.price:0,...i.flavors.map(f=>list(p)[f][i.size==='broto'?3:2])))+(borders[i.border]?.[1]||0):p.price+(p.options?.[i.choice]?.[1]||0)+(i.extra||0)}
 // For personalized pizzas rely on flavor prices, independent of the selected template's starting price.
@@ -126,7 +126,7 @@ loadCatalog().catch(e=>{$('#menu').innerHTML='<p class="notice">Não foi possív
 
 let catalogRefreshing=false;
 async function refreshCatalog(){if(catalogRefreshing||document.hidden||tablet.open||sendingOrder)return;catalogRefreshing=true;try{await loadCatalog()}catch(e){console.warn('Atualização do cardápio indisponível',e)}finally{catalogRefreshing=false}}
-setInterval(refreshCatalog,15000);
+setInterval(refreshCatalog,5000);
 window.addEventListener('focus',refreshCatalog);
 document.addEventListener('visibilitychange',refreshCatalog);
 window.addEventListener('storage',e=>{if(e.key==='delfiore-menu-updated')refreshCatalog()});
