@@ -48,7 +48,26 @@ html:has(dialog[open]){overflow:hidden}dialog{padding:0;border:0;color:inherit;b
 .shopStatus{display:flex;gap:7px;align-items:center;font-size:.84rem;color:#ffe9e6;margin-top:6px}
 .shopStatus:before{content:"";width:7px;height:7px;border-radius:50%;background:#ffba8d}
 .shopStatus.taking:before{background:#7aeab1}
-.pixPanel{text-align:center;overflow-wrap:anywhere}
+.pixPanel{text-align:center;overflow-wrap:anywhere;container-type:inline-size;display:flex;flex-direction:column}
+.pixPanel .pixWaiting,.pixDone,.pixPanel [data-copy-pix]{display:flex;justify-content:center;align-items:center;gap:8px}
+.pixPanel .pixWaiting{width:fit-content;margin:auto;padding:7px 14px;font-size:.87rem;border-radius:30px}
+.pixBill{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;text-align:left;margin:14px 0;padding-bottom:12px;border-bottom:1px dashed #e4d9da;font-size:.84rem}
+.pixBill b{display:block;font-size:1rem;letter-spacing:.02em}
+.pixBill strong{font-size:clamp(1.45rem,7cqi,1.9rem);letter-spacing:-.04em;color:var(--wine)}
+.pixGrid{display:grid;align-items:center;gap:14px;margin-bottom:14px}
+.pixPanel .pixGrid img{display:block;width:min(216px,100%);border:1px solid #eee3e4;border-radius:16px;box-shadow:0 3px 14px #4e0c1110}
+.pixGuide{text-align:left;font-size:.88rem;line-height:1.4}
+.pixGuide ol{padding-left:19px;margin:6px 0 0}
+.pixGuide li+li{margin-top:6px}
+.pixGuide li::marker{font-weight:800;color:var(--wine)}
+.pixHolder{display:flex;text-align:left;align-items:center;gap:10px;padding:12px;background:#faf5f4;color:#574246;border-radius:12px;font-size:.84rem;line-height:1.55;margin-top:10px}
+.pixHolder svg{flex:none;color:var(--wine)}
+.pixHolder b{font-size:.95rem;color:#2d1b20}
+.pixDone{flex-wrap:wrap;border-radius:15px;background:#e2f7ea;color:#116439;padding:18px}
+.pixDone .pixBill{width:100%;margin:6px 0 0;padding:0;border:none}
+.pixDone .pixBill strong{color:inherit}
+@container (min-width:420px){.pixGrid{grid-template-columns: minmax(196px,46%) 1fr}}
+@container (max-width:419px){.pixGrid{display:contents}.pixPanel .pixGrid img{margin-bottom:14px}.pixGuide{margin:16px 0 0}.pixGuide{order:1}.pixPanel .pixHelp{order:2}}
 .pixWaiting{background:#fff1b6;color:#704000;border:1px solid #f0c84b;padding:11px 14px;border-radius:12px;font-weight:700;text-align:center}
 .pixPanel .pixAmount{font-size:1.65rem;display:block;margin-top:10px;letter-spacing:-.03em}
 .pixPanel img{width:min(248px,100%);height:auto;image-rendering:pixelated;margin:0 auto}

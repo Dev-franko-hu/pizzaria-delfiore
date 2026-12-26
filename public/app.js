@@ -156,7 +156,7 @@ async function sendOrder(b){
 function confirmation(o){const link='/acompanhar#'+o.token;let body='<div class="successMark">✓</div><h3>Pedido '+esc(o.id)+' recebido!</h3><p>Aguarde a confirmação da pizzaria. Total: <b>'+money(o.total/100)+'</b>.</p><p>Guarde o código de acompanhamento.</p>';
 if(o.awaitingPayment)body='<div id="pendingPix">'+pixPanel(o)+'</div>';
 if(store.phone)body+='<p><a class="secondary full external" href="https://wa.me/'+esc(store.phone)+'?text='+encodeURIComponent('Olá! Gostaria de falar sobre o pedido '+o.id)+'" target="_blank" rel="noopener noreferrer">Falar com a pizzaria no WhatsApp</a></p>';
-open(o.awaitingPayment?'Pix · '+o.id:'Pedido registrado',body,'<a class="primary full external" href="'+link+'">Acompanhar pedido</a>');
+open(o.awaitingPayment?'Pagamento via Pix':'Pedido registrado',body,'<a class="'+(o.awaitingPayment?'secondary':'primary')+' full external" href="'+link+'">Acompanhar pedido</a>');
  if(o.awaitingPayment){
   const panel=$('#pendingPix');
   async function checkReceipt(){
@@ -164,10 +164,10 @@ open(o.awaitingPayment?'Pix · '+o.id:'Pedido registrado',body,'<a class="primar
    try{
     const updated=await api('/api/track',{token:o.token});
     if(!updated.awaitingPayment){
-     panel.innerHTML=updated.paid?'<h3>Pagamento confirmado</h3><p>O pedido foi liberado para a pizzaria.</p>':'<h3>Pedido cancelado</h3><p>Não faça a transferência.</p>';
+     panel.innerHTML=updated.paid?pixPanel(updated)+'<p>Pedido liberado para a pizzaria.</p>':'<h3>Pedido cancelado</h3><p>Não faça a transferência.</p>';
      return;
     }
-   }catch{panel.innerHTML='<p class="notice">Não foi possível verificar o pagamento. Consulte o acompanhamento antes de pagar.</p>';return}
+   }catch{panel.innerHTML='<p class="notice">Não foi possível verificar o pagamento. Consulte o acompanhamento antes de pagar.</p>';setTimeout(checkReceipt,15000);return}
    setTimeout(checkReceipt,15000);
   }
   setTimeout(checkReceipt,15000);
