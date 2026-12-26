@@ -65,3 +65,26 @@ test('Informações no cardápio mostram o horário local e somente os contatos 
  vm.runInContext("store.email='loja@example.com';store.landline='1133334444';store.serverTime='2026-12-22T22:00:00Z';showStoreInfo()",ctx);
  for(const label of ['Hoje · 18:00 às 00:00','tel:+551133334444','mailto:loja@example.com','Alelo','Ticket','Voucher','Cartão de débito','Cartão de crédito'])assert.ok(dialog.innerHTML.includes(label),label);
 });
+
+test('Seletor de endereço mantém o número separado e acompanha entrega e retirada',()=>{
+ const nodes=new Map();
+ const querySelector=s=>{
+  if(!nodes.has(s))nodes.set(s,{addEventListener(){},classList:{toggle(k,on){this[k]=on}}});
+  return nodes.get(s);
+ };
+ const ctx=vm.createContext({document:{querySelector,addEventListener(){}}});
+ vm.runInContext(readFileSync('public/app.js','utf8').split('\nloadCatalog().catch(')[0],ctx);
+ const update=(address,store={delivery:true,pickup:true,address:'Praça Central, 10'})=>{
+  ctx.saved=address;ctx.shop=store;
+  vm.runInContext('address=saved;store=shop;updateAddressButton()',ctx);
+  return ['#addressLabel','#addressText','#addressNumber'].map(k=>querySelector(k).textContent);
+ };
+ assert.deepEqual(update({method:'Entrega'}),['Entrega ou retirada','Definir endereço','']);
+ const delivery={method:'Entrega',street:'Avenida muito longa para telas pequenas',number:'1234'};
+ assert.deepEqual(update(delivery),['Entregar em',delivery.street,', 1234']);
+ assert.deepEqual(update({method:'Retirada'}),['Retirada na loja','Praça Central, 10','']);
+ assert.equal(querySelector('.toolbar .address').classList.isPickup,true);
+ assert.deepEqual(update(delivery,{delivery:false,pickup:true,name:'Delfiore'}),['Retirada na loja','Delfiore','']);
+ assert.deepEqual(update({method:'Retirada'},{delivery:true,pickup:false}),['Entrega','Definir endereço','']);
+ assert.equal(querySelector('.toolbar .address').classList.isPickup,false);
+});

@@ -75,13 +75,27 @@ function description(i){const p=items[i.id];return [p.type?borders[i.border]?.[0
 const button=(a,label,id='',cls='')=>'<button type="button" '+(a==='like'?'aria-label="'+(fav.includes(Number(id))?'Remover dos favoritos':'Adicionar aos favoritos')+'" aria-pressed="'+fav.includes(Number(id))+'" ':'')+'class="'+cls+'" data-action="'+a+'" '+(id!==''?'data-id="'+id+'"':'')+'>'+label+'</button>';
 function card(p,featured=false){return '<article class="card '+(featured?'feature':'')+'">'+button('product','<div class="details"><h3>'+esc(numbered(p))+'</h3><p>'+esc(p.desc||(p.type&&largeOnly?'Consulte os ingredientes com a pizzaria.':''))+'</p><div class="priceRow"><div>'+((p.type&&p.flavor===null)||p.options?.some(o=>o[1])?'<small>A partir de </small>':'')+'<strong>'+money(p.price)+'</strong></div><span class="plus">+</span></div></div>',p.id,'product')+button('like',fav.includes(p.id)?'♥':'♡',p.id,'like')+'</article>'}
 let activeCategory='';
+function updateAddressButton(){
+ const pickup=store.pickup!==false&&(address.method==='Retirada'||store.delivery===false);
+ const street=[address.street,address.number].filter(Boolean).join(', ');
+ const label=pickup?'Retirada na loja':street?'Entregar em':store.pickup===false?'Entrega':'Entrega ou retirada';
+ const value=pickup?(store.address||store.name||'Pizzaria Delfiore'):(street||'Definir endereço');
+ const button=$('.toolbar .address'), caption=$('#addressLabel');
+ if(caption)caption.textContent=label;
+ const number=$('#addressNumber');
+ const split=number&&!pickup&&address.street&&address.number;
+ $('#addressText').textContent=split?address.street:value;
+ if(number)number.textContent=split?', '+address.number:'';
+ button.classList.toggle('isPickup',pickup);
+ button.title=label+' · '+value;
+}
 function draw(){
  const q=norm($('#query').value.trim());
  const sectionProducts=c=>{const ps=live().filter(p=>p.cat===c);if(largeOnly&&c==='Pizzas'){const groups=[...new Set(ps.map(p=>p.group||'Outros sabores'))];return groups.map(g=>'<h3 class="menuGroup">'+esc(g)+'</h3><div class="grid">'+ps.filter(p=>(p.group||'Outros sabores')===g).map(p=>card(p)).join('')+'</div>').join('')}return '<div class="'+(c==='Destaques'?'carousel':'grid')+'">'+ps.map(p=>card(p,c==='Destaques')).join('')+'</div>'};
  const tabs=$('#tabs');const tabMarkup=cats.map(c=>button('category',esc(c),esc(c),'categoryTab')).join('');if(tabs.dataset.markup!==tabMarkup){tabs.innerHTML=tabMarkup;tabs.dataset.markup=tabMarkup}if(!cats.includes(activeCategory))activeCategory=cats[0]||'';tabs.querySelectorAll('button').forEach(b=>{const active=b.dataset.id===activeCategory;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')});
  $('#menu').innerHTML=q?'<h2>Resultados</h2><div class="grid">'+live().filter(p=>norm([p.name,p.desc,p.cat,p.group,p.code,Number(p.code)||'',...(p.options||[]).map(o=>o[0])].join(' ')).includes(q)).map(p=>card(p)).join('')+'</div>':cats.map(c=>'<section id="'+key(c)+'" class="section"><div class="heading"><h2><span class="accent">'+(c==='Destaques'?'✦':'')+'</span>'+c+'</h2>'+(c==='Destaques'?'<div>'+button('prev','‹','','round')+button('next','›','','round')+'</div>':c==='Pizzas'?button('flavors','Ver todos os sabores','','link'):'')+'</div>'+sectionProducts(c)+'</section>').join('');
  if(q&&!$('#menu .card'))$('#menu').innerHTML+='<p class="empty">Nenhum item encontrado.</p>';
- $('#count').textContent=cart.reduce((n,i)=>n+i.qty,0);$('#addressText').textContent=address.method==='Retirada'?'Retirada na pizzaria':address.street?address.street+', '+address.number:'Informe seu endereço';save('cart',cart);
+ $('#count').textContent=cart.reduce((n,i)=>n+i.qty,0);updateAddressButton();save('cart',cart);
 }
 function open(title,body,foot='',back=''){tablet.innerHTML='<div class="dialogHead">'+(back?button(back,'‹','','round'):'')+'<h2 id="dialogTitle">'+esc(title)+'</h2>'+button('close','×','','round')+'</div><div class="dialogBody">'+body+'</div>'+(foot?'<div class="dialogFoot">'+foot+'</div>':'');if(!tablet.open)tablet.showModal()}
 const primary=(a,l)=>button(a,l,'','primary full');
@@ -144,7 +158,7 @@ let timer;function toast(text){const t=$('#toast');t.textContent=text;t.classLis
 tablet.addEventListener('cancel',e=>{if(sendingOrder)e.preventDefault()});
 tablet.addEventListener('input',e=>{if(e.target.id==='note')draft.note=e.target.value});
 tablet.addEventListener('change',e=>{let t=e.target;if(t.name==='method')methodChange();if(t.name==='payment')paymentChange();if(['border','choice'].includes(t.name)){draft[t.name]=Number(t.value);updateDraft()}if(['extra','milk'].includes(t.name)){draft.extra=Number(t.value)*(t.name==='extra'?5:1);draft.extraLabel=draft.extra?(t.name==='extra'?'Catupiry original':'Com leite'):'';updateDraft()}});
-tablet.addEventListener('submit',e=>{e.preventDefault();let d=Object.fromEntries(new FormData(e.target));if(e.target.id==='profileForm'){profile=d;save('profile',d);tablet.close();toast('Perfil salvo')}if(e.target.id==='addressForm'){address=d;save('address',d);tablet.close();draw()}if(e.target.id==='checkoutForm'){checkoutData=d;review(d)}});
+tablet.addEventListener('submit',e=>{e.preventDefault();let d=Object.fromEntries(new FormData(e.target));if(e.target.id==='profileForm'){profile=d;save('profile',d);tablet.close();toast('Perfil salvo')}if(e.target.id==='addressForm'){address=d;if(checkoutData)Object.assign(checkoutData,d);save('address',d);tablet.close();draw()}if(e.target.id==='checkoutForm'){checkoutData=d;review(d)}});
 document.addEventListener('click',e=>{if(sendingOrder)return;const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action,id=b.dataset.id,n=Number(id);switch(a){
 case 'top':tablet.close();$('#query').value='';draw();window.scrollTo({top:0,behavior:'smooth'});break;
 case 'category':if(tablet.open)tablet.close();activeCategory=id;$('#query').value='';draw();document.getElementById(key(id))?.scrollIntoView({behavior:'smooth',block:'start'});break;
