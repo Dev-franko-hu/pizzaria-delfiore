@@ -68,6 +68,13 @@ aside{overflow-y:auto;overscroll-behavior:contain} #navigation{flex-shrink:0}
 .pixConfig .hint{margin:10px 0 15px}
 .pixConfig label+label{margin-top:14px}
 .pixReminder{font-size:13px;line-height:1.5;background:#f8f5f4;border-radius:10px;margin:18px 0 0;padding:12px 14px;color:#65484a}
+.badge.waiting{background:#fff0ae;color:#724400;border:1px solid #f1ca4e;white-space:normal}
+.pixReminder label{margin-top:12px}
+.pixReminder label.check{display:flex}
+#pixReady{color:#166e48;font-weight:600}
+.cashDetail{display:flex;flex-wrap:wrap;gap:10px 24px;margin-bottom:16px;color:#66555a}
+.cashDetail b{margin-left:5px;color:var(--ink)}
+@media print{body:has(#modal .badge.waiting) #modal{display:none!important}}
 #modal:has(#paymentForm){width:min(450px,94vw)}
 #methodError:empty{display:none}
 #paymentForm .check{margin-top:15px}

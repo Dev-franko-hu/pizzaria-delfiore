@@ -45,7 +45,10 @@ async function printingAction(action,id){
   return mutate(()=>api('printing',{action:'dismiss',id,confirmed:true}));
  }
  if(action==='print-queue-order'){
-  if(!confirm('Enviar este pedido à fila da comandeira? Se ele já foi impresso, será uma reimpressão.'))return;
-  return mutate(()=>api('printing',{action:'order',orderId:id,confirmed:true}));
+  const order=state.orders.find(o=>o.id===id);
+  if(order?.awaitingPayment)throw Error('Confirme o Pix antes de imprimir.');
+  const previous=order?.payment==='pix'?(await api('printing')).jobs.find(j=>j.orderId===id&&j.status==='sent'):null;
+  if(!confirm(previous?'A comanda deste pedido já foi enviada. Imprimir outra via?':'Enviar este pedido à fila da comandeira? Se ele já foi impresso, será uma reimpressão.'))return;
+  return mutate(()=>api('printing',{action:'order',orderId:id,confirmed:true,previousJobId:previous?.id}));
  }
 }

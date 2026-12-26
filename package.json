@@ -3,7 +3,7 @@
   "version": "2.2.0",
   "private": true,
   "type": "module",
-  "description": "Card\u00e1pio digital e gest\u00e3o de pedidos da Pizzaria Eskala",
+  "description": "Cardápio digital e gestão de pedidos da Pizzaria Eskala",
   "engines": {
     "node": "24.x"
   },
@@ -13,9 +13,14 @@
     "test": "node --test tests/*.test.mjs",
     "setup": "node server/setup.mjs",
     "reset-password": "node --env-file-if-exists=.env server/reset-password.mjs",
-    "build": "node -e \"console.log('Eskala: arquivos est\u00e1ticos prontos')\""
+    "build": "node -e \"console.log('Eskala: arquivos estáticos prontos')\""
   },
   "dependencies": {
-    "pg": "8.16.3"
+    "pg": "8.16.3",
+    "qrcode": "1.5.4"
+  },
+  "devDependencies": {
+    "jsqr": "1.4.0",
+    "pngjs": "7.0.0"
   }
 }

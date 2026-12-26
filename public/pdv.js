@@ -37,12 +37,12 @@ function pdvDetails(){
 function pdvView(){
  if(!pdvDraft.payment||!shop.payments.includes(pdvDraft.payment))pdvDraft.payment=shop.payments.find(x=>x!=='pix'||shop.pixKey)||'';
  return heading('Venda rápida','Registre vendas de balcão, telefone, WhatsApp e mesas, mesmo com o site fechado.',pdvButton('clear','Novo pedido','','quiet'))+
- (pdvResult?'<div class="notice success">Pedido <b>'+esc(pdvResult.id)+'</b> registrado. '+pdvButton('receipt','Ver / imprimir comanda')+' '+pdvButton('orders','Abrir pedidos')+'</div>':'')+
+ (pdvResult?'<div class="notice success">Pedido <b>'+esc(pdvResult.id)+'</b> registrado. '+(pdvResult.awaitingPayment?'<span class="badge waiting">Aguardando pagamento</span>':pdvButton('receipt','Ver / imprimir comanda'))+' '+pdvButton('orders','Abrir pedidos')+'</div>':'')+
  (pdvPending?'<div class="notice">Existe um envio pendente. Não crie outro pedido antes de confirmar o resultado. '+pdvButton('retry','Consultar / tentar novamente','','primary')+'</div>':'')+
  '<div class="pdvLayout"><section class="panel"><h2>Produtos</h2><input type="search" id="pdvSearch" placeholder="Buscar pizza, bebida, esfiha..." value="'+esc(pdvSearch)+'" aria-label="Buscar produtos"><div class="pdvCategories">'+['Todos','Pizzas',...catalogState.categories.filter(x=>!['Destaques','Pizzas'].includes(x))].map(x=>pdvButton('category',esc(x),x,pdvCategory===x?'primary small':'small')).join('')+'</div><div class="pdvProducts" id="pdvProducts">'+pdvProducts()+'</div></section><section class="panel pdvBasket"><h2>Pedido atual <span class="badge">'+pdvCart.reduce((a,l)=>a+l.qty,0)+' itens</span></h2><div id="pdvCart">'+pdvCartRows()+'</div><hr><h2>Cliente e atendimento</h2><div id="pdvDetails">'+pdvDetails()+'</div><hr><h2>Pagamento</h2><div class="formGrid">'+select('Forma','payment',[['','Selecione'],...shop.payments.filter(x=>x!=='pix'||shop.pixKey).map(x=>[x,shop.paymentNames?.[x]||pay[x]])],pdvDraft.payment)+field('Cupom (opcional)','coupon',pdvDraft.coupon,'text','maxlength="32"')+(pdvDraft.payment==='cash'?field('Valor entregue / troco (R$)','change',pdvDraft.change,'number','min="0" step="0.01" max="100000"'):'')+(pdvCart.some(l=>l.adultOnly)?checkbox('Confirmei que o cliente tem 18 anos ou mais','ageConfirmed',pdvDraft.ageConfirmed):'')+'</div><div id="pdvTotals">'+pdvTotals()+'</div><div id="pdvConfirm">'+pdvConfirmation()+'</div><p class="hint">O pagamento é registrado apenas quando confirmado pela equipe. Não faz cobrança automática.</p></section></div>';
 }
 function pdvConfirmation(){
- return pdvQuote?'<div class="notice success">Preço validado pelo servidor. Revise os dados antes de registrar.</div>'+checkbox('Pagamento efetivamente recebido','paymentConfirmed',pdvDraft.paymentConfirmed)+pdvButton('finish','Registrar pedido','','primary pdvFull'):pdvButton('review','Validar e revisar total','','primary pdvFull');
+ return pdvQuote?'<div class="notice success">Preço validado pelo servidor. Revise os dados antes de registrar.</div>'+(pdvDraft.payment==='pix'?'<p class="badge waiting">A confirmação do Pix será feita em Pedidos.</p>':checkbox('Pagamento efetivamente recebido','paymentConfirmed',pdvDraft.paymentConfirmed))+pdvButton('finish','Registrar pedido','','primary pdvFull'):pdvButton('review','Validar e revisar total','','primary pdvFull');
 }
 function pdvUpdateTotals(){if($('#pdvTotals'))$('#pdvTotals').innerHTML=pdvTotals();if($('#pdvConfirm'))$('#pdvConfirm').innerHTML=pdvConfirmation()}
 function pdvRefresh(){if(view==='pdv'){render();pdvLock()}}
@@ -67,6 +67,7 @@ function pdvConfigure(p){
 }
 function pdvRequest(){const {paymentConfirmed,...d}=pdvDraft;return {...d,expectedPaymentName:shop?.paymentNames?.[d.payment],change:d.change===''?0:cents(d.change),cart:pdvCart.map(({title,detail,unit,adultOnly,...l})=>l)}}
 function pdvReceipt(o){
+ if(o.awaitingPayment||o.status==='canceled'||(o.payment==='pix'&&!o.paid)){toast('Comanda bloqueada para este pedido.',true);return}
  openModal('Comanda '+o.id,'<div class="pdvReceipt"><h2>'+esc(shop?.name||'Pizzaria Delfiore')+'</h2><p><b>'+esc(o.id)+' · '+esc(o.origin||'Site')+'</b><br>'+date(o.created)+'<br>'+esc(o.method)+(o.table?' · Mesa '+esc(o.table):'')+'</p><p><b>'+esc(status[o.status]||o.statusLabel||'')+'</b></p><hr><p>'+esc(o.customer.name)+'<br>'+esc(o.customer.phone)+'</p>'+(o.address?'<p>'+esc([o.address.street,o.address.number,o.address.district,o.address.city,o.address.extra,o.address.cep,o.address.reference].filter(Boolean).join(' · '))+'</p>':'')+o.lines.map(l=>'<div class="lineItem"><div><b>'+l.qty+' × '+esc(l.name)+'</b><p>'+esc([l.detail,l.note].filter(Boolean).join(' · '))+'</p></div><b>'+money(l.total)+'</b></div>').join('')+(o.orderNote?'<p>Obs.: '+esc(o.orderNote)+'</p>':'')+'<div class="totalLine"><span>Subtotal</span><b>'+money(o.subtotal)+'</b></div><div class="totalLine"><span>Entrega</span><b>'+money(o.fee)+'</b></div>'+ (o.discount?'<div class="totalLine"><span>Desconto</span><b>'+money(o.discount)+'</b></div>':'')+'<div class="totalLine total"><span>Total</span><b>'+money(o.total)+'</b></div><p>'+esc(o.paymentLabel||pay[o.payment])+' · '+(o.status==='canceled'?'CANCELADO — NÃO PREPARAR':o.paid?'Recebido':'A receber')+(o.change?' · Troco para '+money(o.change):'')+'</p></div><div class="formFooter">'+btn('print-order','Imprimir comanda',o.id,'primary')+(o.status!=='canceled'?btn('print-queue-order','Enviar à comandeira',o.id):'')+'</div>');
 }
 const pdvCanonical=v=>Array.isArray(v)?v.map(pdvCanonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().filter(k=>v[k]!==undefined).map(k=>[k,pdvCanonical(v[k])])):v;
@@ -82,7 +83,10 @@ async function pdvPrepareRequest(b){
 }
 async function pdvSend(){
  if(!pdvPending||pdvBusy)return;pdvBusy=true;pdvLock();pdvStore({fingerprint:pdvFingerprint,requestId:pdvPending.requestId,at:Date.now()});
- try{const o=await api('pdv/orders',pdvPending);pdvStore(null);pdvReset();pdvResult=o;pdvRefresh();toast('Pedido registrado: '+o.id);if(view==='pdv')pdvReceipt(o)}
+ try{const o=await api('pdv/orders',pdvPending);pdvStore(null);pdvReset();pdvResult=o;pdvRefresh();toast('Pedido registrado: '+o.id);if(view==='pdv'){
+  if(o.awaitingPayment)openModal('Pedido '+o.id,'<span class="badge waiting">Aguardando pagamento</span><p>Mostre o QR Code ao cliente. Após conferir o crédito no extrato, confirme o recebimento em Pedidos.</p><a class="linkButton primary" href="/acompanhar#'+esc(o.token)+'" target="_blank" rel="noopener">Abrir QR Code Pix</a>');
+  else pdvReceipt(o);
+ }}
  catch(e){if([400,409,422].includes(e.status)){pdvStore(null);pdvPending=null;pdvInvalidate()}toast(e.message,true)}
  finally{pdvBusy=false;pdvRefresh()}
 }

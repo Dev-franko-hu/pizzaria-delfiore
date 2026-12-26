@@ -1,4 +1,6 @@
 import http from 'node:http';
+import {ordersInPeriod,orderMoney,recordRefund,cashReport,settle} from './finance.mjs';
+import {configurePix,pixBlocked,pixReady,pixCode,withPixImage} from './pix.mjs';
 import * as database from './database.mjs';
 import assetNames from './assets.json' with {type:'json'};
 import {importNewMenu,isCustomFlavor,validCustomIngredients,menuExtras} from './menu-import.mjs';
@@ -116,7 +118,7 @@ async function publicCatalog(){
   const c=await catalog();for(const p of c.items)if(p.type&&p.flavor==null&&p.size!=='mini'){const prices=(p.type==='s'?c.savory:c.sweet).filter(f=>!f[5]).map(f=>f[p.size==='broto'?3:2]);if(prices.length)p.price=Math.min(...prices)}return {...c,stock:[]};
 }
 async function publicSettings(){
-  const s=await settings(),names=paymentNames(s),payments=s.payments.filter(p=>p!=='pix'||s.pixKey);
+  const s=await settings(),names=paymentNames(s),payments=s.payments.filter(p=>p!=='pix'||pixReady(s));
   return {name:s.name,acceptingOrders:scheduledOpen(s),scheduleEnabled:!!s.scheduleEnabled,orderingEnabled:!!s.acceptingOrders,schedule:s.schedule||[],serverTime:new Date().toISOString(),delivery:s.delivery,pickup:s.pickup,address:s.address,phone:s.phone,...(s.showContacts?{email:s.email,landline:s.landline}:{}),hours:s.hours,deliveryEta:s.deliveryEta,pickupEta:s.pickupEta,city:s.city,zones:s.zones,minimum:s.minimum,payments,paymentNames:Object.fromEntries(payments.map(k=>[k,names[k]])),privacy:s.privacy};
 }
 async function orderQuote(body,staff=false){
@@ -165,7 +167,7 @@ async function orderQuote(body,staff=false){
   const table=staff&&method==='Mesa'?str(body.table??'','Mesa',30,1):'';
   const orderNote=staff?str(body.orderNote??'','Observação geral',500):'';
   const payment=body.payment, names=paymentNames(s);
-  check(s.payments.includes(payment)&&Object.hasOwn(names,payment)&&(payment!=='pix'||s.pixKey),'Forma de pagamento indisponível.');
+  check(s.payments.includes(payment)&&Object.hasOwn(names,payment)&&(payment!=='pix'||pixReady(s)),'Forma de pagamento indisponível.');
   const paymentLabel=names[payment];
   check(body.expectedPaymentName===undefined||body.expectedPaymentName===paymentLabel,'A forma de pagamento mudou. Atualize e escolha novamente.',409);
   const code=str(body.coupon??'','Cupom',32).toUpperCase();let discount=0;
@@ -177,6 +179,7 @@ async function orderQuote(body,staff=false){
     discount=Math.min(subtotal,cp.kind==='percent'?Math.round(subtotal*cp.value/100):cp.value);
   }
   const total=subtotal+fee-discount;
+  check(payment!=='pix'||total>0,'Pedido sem saldo a pagar. Escolha outra forma de pagamento.');
   const change=payment==='cash'&&body.change!==''&&body.change!=null?int(body.change,'Troco',0,10000000):0;
   check(!change||change>=total,'Valor para troco menor que o total.');
   return {lines,subtotal,fee,discount,total,method,customer,address,payment,paymentLabel,change,coupon:code,origin,table,orderNote};
@@ -184,8 +187,14 @@ async function orderQuote(body,staff=false){
 function orderOut(row,admin=false){
   const p=JSON.parse(row.payload);
   const clean={id:row.id,status:row.status,statusLabel:statusLabels[row.status],payment:row.payment,paymentLabel:p.paymentLabel||methodLabels[row.payment],paid:!!row.paid,created:row.created,updated:row.updated,lines:p.lines,subtotal:p.subtotal,fee:p.fee,discount:p.discount,total:row.total,method:p.method,coupon:p.coupon,history:p.history||[]};
+  clean.awaitingPayment=pixBlocked(row)&&row.status!=='canceled';
+  if(clean.awaitingPayment)clean.statusLabel='Aguardando pagamento';
+  if(row.status==='canceled'){
+    Object.assign(clean,settle(row,row));
+    clean.paid=false;
+  }
   if(admin)return {...clean,origin:p.origin||'Site',table:p.table||'',orderNote:p.orderNote||'',customer:p.customer,address:p.address,change:p.change,notes:p.notes||'',ageConfirmed:!!p.ageConfirmed,reserved:p.reserved||{},token:row.token};
-  if(row.payment==='pix'&&!row.paid&&row.status!=='canceled'){clean.pixKey=p.pixKey;clean.pixName=p.pixName}
+  if(clean.awaitingPayment&&p.pixCode){clean.pixCode=p.pixCode;clean.pixName=p.pixName;clean.pixKey=p.pixKey}
   if(p.method==='Retirada')clean.pickupAddress=p.pickupAddress;
   return clean;
 }
@@ -197,12 +206,13 @@ async function makeOrder(body,staff=false){
     if(existing){check(existing.request_hash===requestHash,'Identificador já utilizado com outro pedido.',409);return {...orderOut(existing,staff),token:existing.token,reused:true}}
     const q=await orderQuote(body,staff);check(int(body.expectedTotal,'Total informado',0,10000000)===q.total,'Preço alterado. Revise o pedido novamente.',409);
     const id='E'+randomBytes(5).toString('hex').toUpperCase(), token=randomBytes(32).toString('hex'), timestamp=now(),reserved={};
-    const paid=staff&&body.paymentConfirmed===true?1:0;
-    const s=await settings(),p={...q,reserved,history:[{status:'new',at:timestamp}],notes:'',pixKey:s.pixKey,pixName:s.pixName,pickupAddress:s.address};
+    const paid=staff&&q.payment!=='pix'&&body.paymentConfirmed===true?1:0;
+    const s=await settings(),p={...q,reserved,history:[{status:'new',at:timestamp}],notes:'',pickupAddress:s.address};
+    if(q.payment==='pix')Object.assign(p,{pixCode:pixCode(s,id,q.total),pixName:s.pixName,pixKey:s.pixKey});
     p.ageConfirmed=body.ageConfirmed===true;
     check(staff||scheduledOpen(s),'A pizzaria está fechada para novos pedidos. Seu pedido não foi registrado.',409);
     await run('INSERT INTO orders(id,token,request_id,request_hash,status,payment,paid,total,created,updated,payload) VALUES(?,?,?,?,?,?,?,?,?,?,?)',id,token,requestId,requestHash,'new',q.payment,paid,q.total,timestamp,timestamp,JSON.stringify(p));
-    await enqueueOrderPrint(id);
+    if(!pixBlocked({payment:q.payment,paid}))await enqueueOrderPrint(id);
     if(paid&&q.total)await run('INSERT INTO ledger(kind,amount,label,method,order_id,created) VALUES(?,?,?,?,?,?)','sale',q.total,'Recebimento PDV '+id,q.paymentLabel,id,timestamp);
     await event(staff?'pedido PDV criado':'pedido criado',id);return {...orderOut(await get('SELECT * FROM orders WHERE id=?',id),staff),token};
   });
@@ -213,22 +223,47 @@ async function alterOrder(id,body){
     const p=JSON.parse(row.payload),timestamp=now();let status=row.status,paid=row.paid;
     if(body.action==='status'){
       const target=body.status, next={new:['accepted','canceled'],accepted:['preparing','canceled'],preparing:['ready','canceled'],ready:p.method==='Entrega'?['out','canceled']:['completed','canceled'],out:['completed','canceled'],completed:[],canceled:[]};
+      check(!pixBlocked(row)||target==='canceled','Confirme o Pix antes de liberar o pedido.',409);
       check(next[status]?.includes(target),'Mudança de status não permitida.',409);
       if(target==='completed')check(paid||row.total===0,'Confirme o recebimento antes de concluir o pedido.',409);
       if(target==='canceled'){
-        if(paid){check(body.refundConfirmed===true,'Confirme a devolução manual do valor recebido antes de cancelar.',409);if(row.total)await run('INSERT INTO ledger(kind,amount,label,method,order_id,created) VALUES(?,?,?,?,?,?)','refund',row.total,'Estorno manual de '+id,p.paymentLabel||row.payment,id,timestamp);paid=0}
+        const money=await orderMoney(row);
+        const due=Math.min(row.total,money.collected)-money.refunded;
+        if(paid&&row.total)check(money.collected>0,'Confira o lançamento do recebimento antes de cancelar.',409);
+        if(due>0){
+          check(body.refundConfirmed===true||body.refundPending===true,'Indique se a devolução está pendente ou já foi realizada.',409);
+          if(body.refundConfirmed===true)await recordRefund(row,p,due,timestamp);
+          else p.history.push({status:'refundPending',at:timestamp,amount:due});
+        }
+        paid=0;
         // Only orders from before stock retirement can have legacy reservations.
         await runBatch(Object.entries(p.reserved||{}).flatMap(([sku,qty])=>[['UPDATE inventory SET qty=qty+? WHERE sku=?',qty,sku],['INSERT INTO movements(sku,delta,reason,created,order_id) VALUES(?,?,?,?,?)',sku,qty,'Cancelamento: devolução ao estoque',timestamp,id]]));
       }
       status=target;p.history.push({status,at:timestamp});
+    }else if(body.action==='refund'){
+      check(status==='canceled'&&body.refundConfirmed===true,'Confirme a devolução de um pedido cancelado.',409);
+      const {refundDue}=await orderMoney(row);
+      check(refundDue>0&&body.amount===refundDue,'Não há estorno pendente nesse valor. Atualize os pedidos.',409);
+      await recordRefund(row,p,refundDue,timestamp);paid=0;
     }else if(body.action==='payment'){
       check(status!=='canceled'&&!paid,'Pedido já pago ou cancelado.',409);check(body.confirmed===true,'Confirme que recebeu o valor de verdade.');
+      check(!(await orderMoney(row)).collected,'Já existe um recebimento para este pedido.',409);
+      if(row.payment==='pix'){
+        check(body.statementChecked===true,'Confira o crédito do Pix no extrato bancário.');
+        p.history.push({status:'pixPaid',at:timestamp});
+      }
       if(row.total)await run('INSERT INTO ledger(kind,amount,label,method,order_id,created) VALUES(?,?,?,?,?,?)','sale',row.total,'Recebimento '+id,p.paymentLabel||row.payment,id,timestamp);paid=1;
     }else if(body.action==='note'){p.notes=str(body.note??'','Nota',1000)}
     else fail('Ação inválida.');
     await run('UPDATE orders SET status=?,paid=?,updated=?,payload=? WHERE id=?',status,paid,timestamp,JSON.stringify(p),id);
+    if(body.action==='payment'&&row.payment==='pix')await enqueueOrderPrint(id);
     if(body.action==='status'&&status==='canceled')await enqueueCancellation(id);
-    await event('pedido '+body.action,id);return orderOut(await get('SELECT * FROM orders WHERE id=?',id),true);
+    await event('pedido '+body.action,id);
+    const updated=await get('SELECT * FROM orders WHERE id=?',id);
+    if(updated.status==='canceled'){
+      const money=await orderMoney(updated);updated.collected=money.collected;updated.returned=money.refunded;
+    }
+    return orderOut(updated,true);
   })
 }
 async function updateSettings(b){
@@ -247,6 +282,7 @@ async function updateSettings(b){
   n.payments=arr(b.payments,Object.keys(n.paymentNames).length);
   check(new Set(n.payments).size===n.payments.length&&n.payments.every(p=>typeof p==='string'&&Object.hasOwn(n.paymentNames,p)),'Forma de pagamento inválida.');
   if(b.scheduleEnabled!==undefined){n.scheduleEnabled=flag(b.scheduleEnabled);check(Array.isArray(b.schedule)&&b.schedule.length===7,'Informe os sete dias da semana.');n.schedule=b.schedule.map(d=>{check(d&&typeof d==='object','Dia inválido.');const enabled=flag(d.enabled),open=d.open,close=d.close;check(typeof open==='string'&&typeof close==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(open)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(close)&&(!enabled||open!==close),'Horário inválido.');return {enabled,open,close}});if(n.scheduleEnabled)check(n.schedule.some(d=>d.enabled),'Ative pelo menos um dia.');}
+  configurePix(s,n,b);
   if(n.acceptingOrders){check(n.address&&n.phone&&n.hours&&n.privacy,'Preencha endereço, WhatsApp, horário e aviso de privacidade para abrir a loja.');check(n.delivery||n.pickup,'Ative entrega ou retirada.');if(n.delivery)check(n.city&&n.zones.length,'Cadastre a cidade e os bairros de entrega.');check(n.payments.length&&(!n.payments.includes('pix')||(n.pixKey&&n.pixName)),'Configure chave e titular Pix ou desative Pix.')}
   await write('settings',n);await event('configurações alteradas');return n;
  })
@@ -348,14 +384,15 @@ async function couponSave(b){
 const validDay=s=>/^\d{4}-\d{2}-\d{2}$/.test(s)&&!Number.isNaN(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
 function dateRange(u){let from=u.searchParams.get('from')||'2000-01-01',to=u.searchParams.get('to')||'2099-12-31';check(validDay(from)&&validDay(to)&&from<=to,'Período inválido.');return [from,to]}
 const localDateSQL="date(created,'-3 hours')";
-async function overview(u){
+async function overview(u){return tx(async()=>{
   const [from,to]=dateRange(u);
-  const orders=(await all("SELECT * FROM orders WHERE "+localDateSQL+" BETWEEN ? AND ? ORDER BY created DESC LIMIT 10000",from,to)).map(o=>orderOut(o,true));
-  const ledger=await all("SELECT * FROM ledger WHERE "+localDateSQL+" BETWEEN ? AND ? ORDER BY id DESC LIMIT 10000",from,to);
-  const stats=await get("SELECT COUNT(*) orders,COALESCE(SUM(CASE WHEN status<>'canceled' THEN total ELSE 0 END),0) sales,COALESCE(SUM(CASE WHEN status NOT IN ('completed','canceled') THEN 1 ELSE 0 END),0) pending,COALESCE(SUM(CASE WHEN paid=0 AND status<>'canceled' THEN total ELSE 0 END),0) unpaid FROM orders WHERE "+localDateSQL+" BETWEEN ? AND ?",from,to);
-  const sums=await get("SELECT COALESCE(SUM(CASE WHEN kind IN ('sale','income') THEN amount ELSE 0 END),0) income,COALESCE(SUM(CASE WHEN kind IN ('expense','refund') THEN amount ELSE 0 END),0) expense,COALESCE(SUM(CASE WHEN kind='sale' THEN amount ELSE 0 END),0) received FROM ledger WHERE "+localDateSQL+" BETWEEN ? AND ?",from,to);
+  const orders=(await ordersInPeriod(from,to)).map(o=>orderOut(o,true));
+  const {ledger,sums}=await cashReport(from,to);
+  const stats=await get("SELECT COUNT(*) orders,COUNT(CASE WHEN status<>'canceled' THEN 1 END) valid_orders,COALESCE(SUM(CASE WHEN status<>'canceled' THEN total ELSE 0 END),0) sales,COALESCE(SUM(CASE WHEN status NOT IN ('completed','canceled') THEN 1 ELSE 0 END),0) pending,COALESCE(SUM(CASE WHEN paid=0 AND status<>'canceled' THEN total ELSE 0 END),0) unpaid FROM orders WHERE "+localDateSQL+" BETWEEN ? AND ?",from,to);
+
   const audit=await all('SELECT * FROM audit ORDER BY id DESC LIMIT 100');
-  return {orders,ledger,stats:{...stats,...sums,balance:sums.income-sums.expense,lowStock:0},stock:[],audit,from,to};
+  return {orders,ledger,stats:{...stats,...sums,lowStock:0},stock:[],audit,from,to};
+ });
 }
 const mime={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.webp':'image/webp','.png':'image/png','.svg':'image/svg+xml','.ico':'image/x-icon','.ttf':'font/ttf','.json':'application/json'};
 const json=(res,status,value)=>{let payload=JSON.stringify(value);if(Buffer.byteLength(payload)>4000000){status=413;payload=JSON.stringify({error:'Resultado muito grande. Consulte um período menor.'})}res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(payload)};
@@ -381,7 +418,7 @@ async function body(req,max=100000){
  else {let size=0,chunks=[];for await(const c of req){size+=c.length;check(size<=max,'Solicitação muito grande.',413);chunks.push(c)}raw=Buffer.concat(chunks)}
  try{const b=JSON.parse(raw.toString());check(b&&typeof b==='object'&&!Array.isArray(b),'JSON inválido.');return b}catch{fail('JSON inválido.')}
 }
-function csvCell(v){let s=String(v??'');if(/^[\s]*[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'}
+function csvCell(v){if(typeof v==='number'&&Number.isFinite(v))return '"'+v.toFixed(2).replace('.',',')+'"';let s=String(v??'');if(/^[\s]*[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'}
 function csv(res,name,header,rows){const payload='\ufeff'+[header,...rows].map(r=>r.map(csvCell).join(';')).join('\r\n');if(Buffer.byteLength(payload)>4000000)return json(res,413,{error:'CSV muito grande. Escolha um período menor.'});res.writeHead(200,{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="'+name+'"','Cache-Control':'no-store'});res.end(payload)}
 export async function handler(req,res){
   res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=()');
@@ -398,8 +435,8 @@ export async function handler(req,res){
     if(p==='/health'&&m==='GET'){await get('SELECT 1');return json(res,200,{ok:true})}
     if(p==='/api/menu'&&m==='GET')return json(res,200,{catalog:await publicCatalog(),settings:await publicSettings()});
     if(p==='/api/quote'&&m==='POST'){await limit('quote:'+clientKey(req),300,60000);const q=await orderQuote(await body(req));delete q.customer;delete q.address;return json(res,200,q)}
-    if(p==='/api/orders'&&m==='POST'){await limit('orders:'+clientKey(req),120,60000);return json(res,201,await makeOrder(await body(req)))}
-    if(p==='/api/track'&&m==='POST'){await limit('track:'+clientKey(req),300,60000);const t=(await body(req)).token||'';check(typeof t==='string'&&/^[a-f0-9]{64}$/.test(t),'Pedido não encontrado.',404);const o=await get('SELECT * FROM orders WHERE token=?',t);check(o,'Pedido não encontrado.',404);return json(res,200,orderOut(o))}
+    if(p==='/api/orders'&&m==='POST'){await limit('orders:'+clientKey(req),120,60000);return json(res,201,await withPixImage(await makeOrder(await body(req))))}
+    if(p==='/api/track'&&m==='POST'){await limit('track:'+clientKey(req),300,60000);const t=(await body(req)).token||'';check(typeof t==='string'&&/^[a-f0-9]{64}$/.test(t),'Pedido não encontrado.',404);const o=await get('SELECT * FROM orders WHERE token=?',t);check(o,'Pedido não encontrado.',404);return json(res,200,await withPixImage(orderOut(o)))}
     // Dedicated printer credentials cannot authenticate to administrative routes.
     if(p==='/api/print/claim'&&m==='POST'){await limit('print:'+clientKey(req),180,60000);return json(res,200,await claimPrint(req.headers.authorization,await body(req)))}
     if(p==='/api/print/ack'&&m==='POST'){await limit('print:'+clientKey(req),180,60000);return json(res,200,await acknowledgePrint(req.headers.authorization,await body(req)))}
@@ -425,9 +462,9 @@ export async function handler(req,res){
       if(p==='/api/admin/logout'&&m==='POST'){await run('DELETE FROM sessions WHERE hash=?',hash(token));res.setHeader('Set-Cookie',sessionCookie('',true));return json(res,200,{ok:true})}
       if(p==='/api/admin/password'&&m==='POST'){const b=await body(req);const old=str(b.old,'Senha atual',200,1),next=str(b.next,'Nova senha',200,12),saved=await read('password');check(timingSafeEqual(Buffer.from(passHash(old,saved.salt).hash,'hex'),Buffer.from(saved.hash,'hex')),'Senha atual incorreta.',403);await tx(async()=>{await write('password',passHash(next));await run('DELETE FROM sessions WHERE hash<>?',hash(token));await event('senha alterada')});return json(res,200,{ok:true})}
       if(p==='/api/admin/overview'&&m==='GET')return json(res,200,await overview(u));
-      if(p==='/api/admin/orders'&&m==='GET'){const [from,to]=dateRange(u);return json(res,200,(await all("SELECT * FROM orders WHERE "+localDateSQL+" BETWEEN ? AND ? ORDER BY created DESC LIMIT 10000",from,to)).map(o=>orderOut(o,true)))}
+      if(p==='/api/admin/orders'&&m==='GET'){const [from,to]=dateRange(u);return json(res,200,(await ordersInPeriod(from,to)).map(o=>orderOut(o,true)))}
       if(/^\/api\/admin\/orders\/E[A-F0-9]{10}$/.test(p)&&m==='POST')return json(res,200,await alterOrder(p.split('/').at(-1),await body(req)));
-      if(p==='/api/admin/settings'&&m==='GET'){const s=await settings();return json(res,200,{...s,paymentNames:paymentNames(s),effectiveOpen:scheduledOpen(s)});}
+      if(p==='/api/admin/settings'&&m==='GET'){const s=await settings();return json(res,200,{...s,payments:s.payments.filter(k=>k!=='pix'||pixReady(s)),pixVerified:pixReady(s),paymentNames:paymentNames(s),effectiveOpen:scheduledOpen(s)});}
       if(p==='/api/admin/settings'&&m==='POST')return json(res,200,await updateSettings(await body(req)));
       if(p==='/api/admin/printing'&&m==='GET')return json(res,200,await printingAdmin());
       if(p==='/api/admin/printing'&&m==='POST')return json(res,200,await printingAdminAction(await body(req)));
@@ -444,8 +481,14 @@ export async function handler(req,res){
         const signature=type==='image/png'?buffer.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')):type==='image/jpeg'?buffer.subarray(0,3).equals(Buffer.from('ffd8ff','hex')):buffer.toString('ascii',0,4)==='RIFF'&&buffer.toString('ascii',8,12)==='WEBP';check(signature,'Conteúdo não corresponde ao formato.');
         const id=randomBytes(16).toString('hex');await run('INSERT INTO images(id,mime,content) VALUES(?,?,?)',id,type,buffer);await event('imagem cadastrada');return json(res,201,{img:'media/'+id});
       }
-      if(p==='/api/admin/export/orders'&&m==='GET'){const rows=(await overview(u)).orders;return csv(res,'pedidos-delfiore.csv',['Pedido','Data','Status','Cliente','Telefone','Tipo','Origem','Total R$','Pago','Pagamento','Itens'],rows.map(o=>[o.id,o.created,o.statusLabel,o.customer.name,o.customer.phone,o.method,o.origin,(o.total/100).toFixed(2).replace('.',','),o.paid?'Sim':'Não',o.paymentLabel,o.lines.map(i=>i.qty+'× '+i.name).join(' | ')]))}
-      if(p==='/api/admin/export/finance'&&m==='GET'){const rows=(await overview(u)).ledger;return csv(res,'financeiro-delfiore.csv',['Data','Tipo','Descrição','Forma','Valor R$','Pedido'],rows.map(l=>[l.created,l.kind,l.label,l.method,(l.amount/100).toFixed(2).replace('.',','),l.order_id]))}
+      if(p==='/api/admin/export/orders'&&m==='GET'){const rows=(await overview(u)).orders;return csv(res,'pedidos-delfiore.csv',['Pedido','Data','Status','Cliente','Telefone','Tipo','Origem','Total R$','Pago','Pagamento','Itens'],rows.map(o=>[o.id,o.created,o.statusLabel,o.customer.name,o.customer.phone,o.method,o.origin,(o.total/100).toFixed(2).replace('.',','),o.status==='canceled'?(o.refundDue?'Conferir devolução':o.refunded?'Estornado':'Sem pagamento'):o.paid?'Sim':'Não',o.paymentLabel,o.lines.map(i=>i.qty+'× '+i.name).join(' | ')]))}
+      if(p==='/api/admin/export/finance'&&m==='GET'){
+        const {ledger}=await overview(u),brl=c=>Number(c)/100;
+        return csv(res,'financeiro-delfiore.csv',['Data','Tipo','Descrição','Forma','Movimento R$','Pedido','Venda líquida R$','Valor original R$','Conferência'],ledger.map(l=>[
+          l.created,l.kind,l.label,l.method,brl(['refund','expense'].includes(l.kind)?-l.amount:l.amount),l.order_id,brl(l.netSale),brl(l.original_amount),
+          l.adjusted?'Ajustado para evitar duplicidade':l.order_status==='canceled'?'Pedido cancelado':''
+        ]))
+      }
       if(p==='/api/admin/export/stock'&&m==='GET'){const rows=await all('SELECT * FROM inventory ORDER BY label');return csv(res,'estoque-delfiore.csv',['Código','Item','Saldo','Unidade','Mínimo'],rows.map(l=>[l.sku,l.label,l.qty,l.unit,l.min]))}
       if(p==='/api/admin/backup'&&m==='GET'){
         const bytes=await backupDatabase();

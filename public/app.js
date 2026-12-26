@@ -154,9 +154,25 @@ async function sendOrder(b){
 }
 
 function confirmation(o){const link='/acompanhar#'+o.token;let body='<div class="successMark">✓</div><h3>Pedido '+esc(o.id)+' recebido!</h3><p>Aguarde a confirmação da pizzaria. Total: <b>'+money(o.total/100)+'</b>.</p><p>Guarde o código de acompanhamento.</p>';
-if(o.pixKey)body+='<div class="notice"><b>'+esc(o.paymentLabel||'Pix manual')+' · '+esc(o.pixName)+'</b><p>Chave: '+esc(o.pixKey)+'</p><p>Envie somente após conferir o titular em seu banco. A pizzaria confirmará o recebimento.</p></div>';
+if(o.awaitingPayment)body='<div id="pendingPix">'+pixPanel(o)+'</div>';
 if(store.phone)body+='<p><a class="secondary full external" href="https://wa.me/'+esc(store.phone)+'?text='+encodeURIComponent('Olá! Gostaria de falar sobre o pedido '+o.id)+'" target="_blank" rel="noopener noreferrer">Falar com a pizzaria no WhatsApp</a></p>';
-open('Pedido registrado',body,'<a class="primary full external" href="'+link+'">Acompanhar pedido</a>')}
+open(o.awaitingPayment?'Pix · '+o.id:'Pedido registrado',body,'<a class="primary full external" href="'+link+'">Acompanhar pedido</a>');
+ if(o.awaitingPayment){
+  const panel=$('#pendingPix');
+  async function checkReceipt(){
+   if(!tablet.open||!panel.isConnected)return;
+   try{
+    const updated=await api('/api/track',{token:o.token});
+    if(!updated.awaitingPayment){
+     panel.innerHTML=updated.paid?'<h3>Pagamento confirmado</h3><p>O pedido foi liberado para a pizzaria.</p>':'<h3>Pedido cancelado</h3><p>Não faça a transferência.</p>';
+     return;
+    }
+   }catch{panel.innerHTML='<p class="notice">Não foi possível verificar o pagamento. Consulte o acompanhamento antes de pagar.</p>';return}
+   setTimeout(checkReceipt,15000);
+  }
+  setTimeout(checkReceipt,15000);
+ }
+}
 function showOrders(){open('Meus pedidos',orders.length?'<p class="muted">Pedidos registrados neste navegador. O acompanhamento mostra a situação atual.</p>'+orders.map((o,n)=>'<div class="cartRow"><div class="row"><b>'+esc(o.id)+'</b><strong>'+money(o.total/100)+'</strong></div><p>'+new Date(o.date).toLocaleString('pt-BR')+'</p><a href="/acompanhar#'+esc(o.token)+'" class="external secondary">Acompanhar</a> '+button('repeat','Pedir novamente',n,'link')+' '+button('delete-order','Ocultar',n,'link subtle')+'</div>').join(''):'<p class="empty">Nenhum pedido neste navegador.</p>',primary('close','Ver cardápio'))}
 function privacy(){open('Privacidade','<p class="privacyText">'+esc(store.privacy||'O aviso de privacidade será informado pela pizzaria antes da abertura.')+'</p><p>Para pedidos, a loja recebe nome, telefone, endereço e dados do pedido. Favoritos, sacola, perfil salvo e links de pedidos ficam neste navegador.</p>'+primary('clear-local','Limpar preferências neste dispositivo'),checkoutData?'':primary('close','Fechar'),checkoutData?'checkout':'')}
 function favorites(){const visible=fav.filter(id=>available(items[id]));open('Favoritos',visible.length?visible.map(id=>card(items[id])).join(''):'<p class="empty">Toque no coração para salvar seus sabores favoritos.</p>',primary('close','Ver cardápio'))}

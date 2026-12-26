@@ -3,6 +3,7 @@
    Delivery is leased; uncertainty never triggers automatic duplicate printing. */
 import {createHash,randomBytes,timingSafeEqual} from 'node:crypto';
 import {get,all,run,read,write,tx,event} from './database.mjs';
+import {pixBlocked} from './pix.mjs';
 const prefix='delfiore:print:v1:', settingsKey=prefix+'settings', activeKey=prefix+'active';
 const jobKey=id=>prefix+'job:'+id,queueKey=id=>prefix+'queue:'+id,orderKey=id=>prefix+'order:'+id;
 const hash=s=>createHash('sha256').update(s).digest('hex');
@@ -42,7 +43,9 @@ async function authenticate(authorization){
  return c;
 }
 export async function enqueueOrderPrint(id){
- // Called from the same transaction that creates the order. Never enqueue twice.
+ // Called inside the creation or payment transaction, after the order write.
+ const row=await get('SELECT payment,paid,status FROM orders WHERE id=?',id);
+ if(!row||row.status==='canceled'||pixBlocked(row))return;
  const c=await config();if(!c.automatic||!c.tokenHash||await read(orderKey(id)))return;
  const j=await newJob('order',id);await write(orderKey(id),j.id);
 }
@@ -50,6 +53,8 @@ export async function enqueueCancellation(id){
  const first=await read(orderKey(id));if(!first)return;
  const j=await job(first);
  if(j.status==='pending'){j.status='canceled';j.updated=now();await erase(queueKey(first));await write(jobKey(first),j)}
+ const row=await get('SELECT payment,paid FROM orders WHERE id=?',id);
+ if(row&&pixBlocked(row)&&j.status==='canceled'&&!j.attempts)return;
  // A cancellation notice is explicit, including when a previous copy could have been printed.
  await newJob('cancel',id);
 }
@@ -91,10 +96,15 @@ export async function printingAdminAction(b){
    check(b.confirmed===true,'Confirme o envio manual da comanda.');
    check(c.testedAt,'Teste o dispositivo antes de enviar pedidos reais.',409);
    check(typeof b.orderId==='string'&&/^E[A-F0-9]{10}$/.test(b.orderId),'Pedido inválido.');
-   const row=await get('SELECT id,status FROM orders WHERE id=?',b.orderId);
+   const row=await get('SELECT id,status,payment,paid FROM orders WHERE id=?',b.orderId);
+   check(!row||!pixBlocked(row),'Confirme o Pix antes de enviar a comanda.',409);
    check(row,'Pedido não encontrado.',404);check(row.status!=='canceled','Pedido cancelado não pode ser reenviado.',409);
    const first=await read(orderKey(row.id));
-   if(first){const old=await job(first);check(!['pending','processing','needs_review'].includes(old.status),'Já existe uma comanda pendente ou aguardando conferência.',409)}
+   if(first){
+    const old=await job(first);
+    check(!['pending','processing','needs_review'].includes(old.status),'Já existe uma comanda pendente ou aguardando conferência.',409);
+    if(row.payment==='pix'&&old.status==='sent')check(b.previousJobId===first,'Esta comanda Pix já foi impressa. Confira a última via antes de reimprimir.',409);
+   }
    const j=await newJob(first?'reprint':'order',row.id);await write(orderKey(row.id),j.id);
    await event(first?'reimpressão manual solicitada':'comanda manual solicitada',row.id);return publicJob(j);
   }
@@ -102,7 +112,11 @@ export async function printingAdminAction(b){
    check(b.confirmed===true,'Confirme a resolução da comanda.');
    const j=await job(b.id);check(j.status==='needs_review'||(b.action==='dismiss'&&j.status==='pending'),'Esta comanda não está disponível para essa operação.',409);
    if(b.action==='retry'){
-    if(j.orderId&&j.kind!=='cancel'){const row=await get('SELECT status FROM orders WHERE id=?',j.orderId);check(row&&row.status!=='canceled','Pedido cancelado.',409)}
+    if(j.orderId&&j.kind!=='cancel'){
+     const row=await get('SELECT status,payment,paid FROM orders WHERE id=?',j.orderId);
+     check(row&&row.status!=='canceled','Pedido cancelado.',409);
+     check(!pixBlocked(row),'Confirme o Pix antes de reenviar a comanda.',409);
+    }
     j.status='pending';j.lease=null;j.leaseUntil=null;j.error='';await write(queueKey(j.id),j.kind);
    }else{j.status='canceled';j.error='Resolvida manualmente pela equipe.';await erase(queueKey(j.id))}
    j.updated=now();await write(jobKey(j.id),j);await event('comanda: '+b.action,j.id);return publicJob(j);
@@ -114,6 +128,7 @@ export function receiptText(j,row,storeName='Pizzaria Delfiore'){
  const header=[clean(storeName),'COMANDA '+(j.kind==='test'?'DE TESTE':j.kind==='cancel'?'DE CANCELAMENTO':j.kind==='reprint'?'REIMPRESSAO':'DE PEDIDO'),'--------------------------------'];
  if(j.kind==='test')return [...header,'TESTE DE CONEXAO - SEM PEDIDO REAL',date(j.created),'Se voce leu esta comanda, o conector recebeu o teste.','--------------------------------',''].join('\n');
  if(j.kind==='cancel')return [...header,'PEDIDO CANCELADO: '+row.id,'NAO PREPARAR / NAO ENTREGAR',date(j.created),'--------------------------------',''].join('\n');
+ check(!pixBlocked(row),'Confirme o Pix antes de imprimir.',409);
  const p=JSON.parse(row.payload),out=[...header,...(j.attempts>1?['REENVIO - CONFERIR DUPLICIDADE']:[]),'Pedido: '+row.id,date(row.created),'Origem: '+clean(p.origin||'Site'),'Atendimento: '+clean(p.method)];
  if(p.table)out.push('Mesa: '+clean(p.table));
  if(p.customer?.name)out.push('Cliente: '+clean(p.customer.name));
@@ -139,6 +154,13 @@ export async function claimPrint(authorization,b){
    const id=key.slice((prefix+'queue:').length),j=await job(id);
    if(j.status!=='pending'){await erase(key);continue}
    const row=j.orderId?await get('SELECT * FROM orders WHERE id=?',j.orderId):null;
+   // Discard old queued Pix jobs from deployments that printed before payment.
+   if(row&&pixBlocked(row)&&j.kind!=='cancel'){
+    j.status='canceled';j.updated=now();j.error='Pix sem confirmação.';
+    await write(jobKey(id),j);await erase(key);
+    if(await read(orderKey(row.id))===id)await erase(orderKey(row.id));
+    continue;
+   }
    if(j.orderId&&(!row||(row.status==='canceled'&&j.kind!=='cancel'))){j.status='canceled';j.updated=now();j.error='Pedido cancelado ou indisponível.';await write(jobKey(id),j);await erase(key);continue}
    const store=await read('settings');
    j.status='processing';j.attempts++;j.lease=randomBytes(32).toString('hex');j.leaseUntil=Date.now()+leaseMs;j.updated=now();j.error='';

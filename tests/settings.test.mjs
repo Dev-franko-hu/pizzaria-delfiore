@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {testCnpj} from './pix-fixture.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
@@ -27,7 +28,7 @@ test('Contato opcional, pagamentos na loja e no PDV',async t=>{
  }
  await call('admin/login',{password});
  const initial=await call('admin/settings');
- const config={...initial,...openHours(),acceptingOrders:true,delivery:false,pickup:true,address:'Rua de Teste 1',phone:'5511999990000',hours:'18h',privacy:'Teste',pixKey:'teste@example.invalid',pixName:'Teste',payments:methods,landline:'+55 (11) 3333-4444',email:'teste@example.com',showContacts:false};
+ const config={...initial,...openHours(),acceptingOrders:true,delivery:false,pickup:true,address:'Rua de Teste 1',phone:'5511999990000',hours:'18h',privacy:'Teste',pixKey:testCnpj(),pixName:'Loja de Teste',pixCity:'Cidade Teste',pixHolderCheck:'Loja de Teste',pixChecked:true,payments:methods,landline:'+55 (11) 3333-4444',email:'teste@example.com',showContacts:false};
  await t.test('Cadastro, validação, privacidade e preservação de WhatsApp',async()=>{
   for(const delta of [{email:'sem-arroba'},{landline:'inválido'},{payments:['cash','cash']},{payments:['constructor']},{payments:['xyz']}])await call('admin/settings',{...config,...delta},400);
   await call('admin/settings',config);
