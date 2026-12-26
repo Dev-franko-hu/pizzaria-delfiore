@@ -106,12 +106,14 @@ test('Pix e caixa em banco isolado, sem contato com bancos ou impressoras',async
   assert.deepEqual(results.sort(),[200,409]);
   const data=await report();assert.equal(data.ledger.length,1);assert.equal(data.stats.received,10000);
   const paid=await call('track',{token:b.token});assert.ok(paid.paid);assert.ok(!paid.pixCode&&!paid.pixQr&&!paid.pixKey);
+  assert.equal(await claim(),null); // Pix confirmado, aguardando aceite.
+  await post(b.id,{action:'status',status:'accepted'});
   await admin({action:'order',orderId:b.id,confirmed:true},409);
   const j=await claim();assert.equal(j.orderId,b.id);assert.match(j.text,/PAGAMENTO CONFIRMADO/);assert.ok(!j.text.includes(config.pixKey));
   await ack(j);assert.equal(await claim(),null);
   await admin({action:'order',orderId:b.id,confirmed:true},409);
   assert.equal(await claim(),null);
-  await post(b.id,{action:'status',status:'accepted'});await post(b.id,{action:'status',status:'preparing'});
+  await post(b.id,{action:'status',status:'preparing'});
  });
  await t.test('Dois cancelados, R$ 50 sem pagamento e R$ 100 devolvidos, caixa e vendas zerados',async()=>{
   await post(b.id,cancel,409);

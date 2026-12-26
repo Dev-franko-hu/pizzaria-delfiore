@@ -7,7 +7,7 @@ A chave é criada no painel, pertence a um único conector lógico e não dá ac
 
 ## Buscar próxima comanda
 POST /api/print/claim
-Corpo: `{"testOnly":false}` (true recebe somente testes).
+Corpo: `{"testOnly":false,"deviceState":"ready"}` (true recebe somente testes). O campo opcional deviceState admite ready, unavailable ou preview. unavailable atualiza o heartbeat sem retirar pedidos; preview limita a testes. Conectores antigos podem omitir o campo.
 Resposta sem trabalho: `{"job":null}` (pode incluir busy:true).
 Resposta com trabalho:
 ```json
@@ -26,4 +26,4 @@ POST /api/print/ack
 Resposta: `{"ok":true}`. Repetir a confirmação com o mesmo lease/status é idempotente; não repetir impressão se somente a resposta da API se perdeu. Lease vencido pode entrar em Conferir. 401 indica chave inválida; 409 indica conflito ou tentativa antiga; 429 pede aguardar o limite. Não reenvie automaticamente em situação incerta.
 
 ## Fluxo
-Criação do pedido e enfileiramento são feitos na mesma transação no banco existente quando o modo automático foi ativado. A fila privada é persistida em registros da tabela config, incluindo estados e identificadores não reaproveitados. O servidor gera o texto ao conceder a comanda. Um pedido cancelado não é despachado como pedido novo; uma notificação de cancelamento separada pode ser enviada. O painel permite conferir, dispensar ou solicitar reenvio manual.
+O enfileiramento é feito na mesma transação da criação, aceitação ou confirmação de Pix, segundo o tipo de pedido e gatilho escolhido no painel. Novos conectores começam com ao aceitar; chaves legadas preservam ao receber. A fila privada é persistida em registros da tabela config, incluindo estados e identificadores não reaproveitados. O servidor gera o texto ao conceder a comanda. Um pedido cancelado não é despachado como pedido novo; uma notificação de cancelamento separada pode ser enviada. O painel permite conferir, dispensar ou solicitar reenvio manual.

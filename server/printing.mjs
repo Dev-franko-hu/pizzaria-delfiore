@@ -19,7 +19,8 @@ const date=v=>new Date(v).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})
 async function config(){return (await read(settingsKey))||{automatic:false,tokenHash:null,lastSeen:null}}
 async function erase(k){await run('DELETE FROM config WHERE key=?',k)}
 function publicJob(j){const {lease,...safe}=j;return safe}
-function publicConfig(c){return {automatic:!!c.automatic,configured:!!c.tokenHash,lastSeen:c.lastSeen,testedAt:c.testedAt||null,online:!!c.lastSeen&&Date.now()-Date.parse(c.lastSeen)<45000}}
+const triggerOf=c=>c.trigger||(c.tokenHash?'received':'accepted');
+function publicConfig(c){return {trigger:triggerOf(c),deviceState:c.deviceState||null,automatic:!!c.automatic,configured:!!c.tokenHash,lastSeen:c.lastSeen,testedAt:c.testedAt||null,online:!!c.lastSeen&&Date.now()-Date.parse(c.lastSeen)<45000}}
 async function job(id){check(validId(id),'Comanda inválida.');const j=await read(jobKey(id));check(j,'Comanda não encontrada.',404);return j}
 async function newJob(kind,orderId=null){
  const id=String(Date.now()).padStart(13,'0')+'-'+randomBytes(10).toString('hex'),created=now();
@@ -42,11 +43,14 @@ async function authenticate(authorization){
  check(token&&typeof c.tokenHash==='string'&&/^[0-9a-f]{64}$/.test(c.tokenHash)&&timingSafeEqual(Buffer.from(hash(token),'hex'),Buffer.from(c.tokenHash,'hex')),'Chave da comandeira inválida.',401);
  return c;
 }
-export async function enqueueOrderPrint(id){
+export async function enqueueOrderPrint(id,reason='received'){
  // Called inside the creation or payment transaction, after the order write.
- const row=await get('SELECT payment,paid,status FROM orders WHERE id=?',id);
+ const row=await get('SELECT payment,paid,status,payload FROM orders WHERE id=?',id);
  if(!row||row.status==='canceled'||pixBlocked(row))return;
  const c=await config();if(!c.automatic||!c.tokenHash||await read(orderKey(id)))return;
+ const isSite=(JSON.parse(row.payload).origin||'Site')==='Site';
+ if(isSite&&triggerOf(c)==='accepted'&&row.status==='new')return;
+ if(reason==='accepted'&&(!isSite||triggerOf(c)!=='accepted'))return;
  const j=await newJob('order',id);await write(orderKey(id),j.id);
 }
 export async function enqueueCancellation(id){
@@ -79,8 +83,12 @@ export async function printingAdminAction(b){
   await expireActive();const c=await config();
   if(b.action==='rotate'){
    check(!(await read(activeKey)),'Aguarde a comanda em processamento antes de trocar a chave.',409);
-   const token=randomBytes(32).toString('hex');await write(settingsKey,{...c,automatic:false,tokenHash:hash(token),lastSeen:null,testedAt:null});await event('chave da comandeira gerada');
+   const token=randomBytes(32).toString('hex');c.trigger=triggerOf(c);c.deviceState=null;await write(settingsKey,{...c,automatic:false,tokenHash:hash(token),lastSeen:null,testedAt:null});await event('chave da comandeira gerada');
    return {...publicConfig({...c,automatic:false,tokenHash:hash(token),lastSeen:null,testedAt:null}),token};
+  }
+  if(b.action==='trigger'){
+   check(['received','accepted'].includes(b.trigger),'Escolha quando imprimir.');
+   await write(settingsKey,{...c,trigger:b.trigger});await event('gatilho da comandeira alterado');return {ok:true};
   }
   if(b.action==='automatic'){
    check(typeof b.enabled==='boolean','Informe se a impressão automática deve ser ativada.');
@@ -145,10 +153,13 @@ export function receiptText(j,row,storeName='Pizzaria Delfiore'){
 export async function claimPrint(authorization,b){
  return tx(async()=>{
   const c=await authenticate(authorization);
-  if(!c.lastSeen||Date.now()-Date.parse(c.lastSeen)>15000){c.lastSeen=now();await write(settingsKey,c)}
+  check(b.deviceState===undefined||['ready','unavailable','preview'].includes(b.deviceState),'Estado do dispositivo inválido.');
+  const deviceState=b.deviceState||null;
+  if(!c.lastSeen||Date.now()-Date.parse(c.lastSeen)>15000||c.deviceState!==deviceState){c.lastSeen=now();c.deviceState=deviceState;await write(settingsKey,c)}
   await expireActive();if(await read(activeKey))return {job:null,busy:true};
   check(b.testOnly===undefined||typeof b.testOnly==='boolean','Modo de teste inválido.');
-  const tests=b.testOnly===true;
+  if(deviceState==='unavailable')return {job:null,deviceUnavailable:true};
+  const tests=b.testOnly===true||deviceState==='preview';
   const entries=tests?await all('SELECT key FROM config WHERE key LIKE ? AND value=? ORDER BY key LIMIT 30',prefix+'queue:%',JSON.stringify('test')):await all('SELECT key FROM config WHERE key LIKE ? ORDER BY key LIMIT 30',prefix+'queue:%');
   for(const {key} of entries){
    const id=key.slice((prefix+'queue:').length),j=await job(id);

@@ -59,6 +59,8 @@ test('Comandas: fila persistente, autenticação isolada, teste, impressão simu
    const p=await adm();assert.ok(p.testedAt);assert.equal(p.jobs.find(x=>x.id===j.id).status,'sent');
    await call('/api/admin/printing',{action:'automatic',enabled:true},{admin:true,status:409});
    await adm({action:'automatic',enabled:true,confirmed:true});assert.equal((await adm()).automatic,true);
+   assert.equal((await adm()).trigger,'accepted');
+   await adm({action:'trigger',trigger:'received'});
   });
   await t.test('PDV e site: criação idempotente, fila automática, dados do pedido preservados',async()=>{
    order=await pdvOrder();
@@ -110,6 +112,23 @@ test('Comandas: fila persistente, autenticação isolada, teste, impressão simu
    await adm({action:'dismiss',id:repeat.id,confirmed:true});
    const old=token;token=(await adm({action:'rotate'})).token;assert.notEqual(old,token);assert.equal((await adm()).testedAt,null);
    await call('/api/print/claim',{}, {headers:{Authorization:'Bearer '+old},status:401});
+  });
+  await t.test('USB indisponível preserva a fila; ao aceitar imprime uma vez',async()=>{
+   await adm({action:'trigger',trigger:'accepted'});
+   const testJob=await adm({action:'test'});
+   assert.equal((await claim({deviceState:'unavailable'})).job,null);
+   assert.equal((await adm()).deviceState,'unavailable');
+   assert.equal((await adm()).counts.pending,1);
+   const j=(await claim({deviceState:'ready'})).job;assert.equal(j.id,testJob.id);await ack(j);
+   await adm({action:'automatic',enabled:true,confirmed:true});
+   const site={cart:[{id:0,qty:1,size:'grande',flavors:[0],border:0}],method:'Entrega',name:'Cliente Teste',phone:'11990000000',street:'Rua Ficticia',number:'10',district:'Centro',payment:'cash'};
+   const q=await call('/api/quote',site,{headers:{Origin:base}});
+   const o=await call('/api/orders',{...site,requestId:randomUUID(),expectedTotal:q.total},{status:201,headers:{Origin:base}});
+   assert.equal((await adm()).jobs.filter(j=>j.orderId===o.id).length,0);
+   await call('/api/admin/orders/'+o.id,{action:'status',status:'accepted'},{admin:true});
+   assert.equal((await adm()).jobs.filter(j=>j.orderId===o.id).length,1);
+   await call('/api/admin/orders/'+o.id,{action:'status',status:'accepted'},{admin:true,status:409});
+   assert.equal((await claim({deviceState:'ready'})).job.orderId,o.id);
   });
   await t.test('validações de API e aliases: entradas inválidas não geram erros 500',async()=>{
    await call('/api/quote',{cart:[null]}, {status:400});

@@ -8,3 +8,5 @@ node_modules/
 .env.local
 .env.*.local
 .vercel/
+comandeira/config.local.json
+comandeira/testes/

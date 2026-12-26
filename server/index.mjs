@@ -257,6 +257,7 @@ async function alterOrder(id,body){
     else fail('Ação inválida.');
     await run('UPDATE orders SET status=?,paid=?,updated=?,payload=? WHERE id=?',status,paid,timestamp,JSON.stringify(p),id);
     if(body.action==='payment'&&row.payment==='pix')await enqueueOrderPrint(id);
+    if(body.action==='status'&&status==='accepted')await enqueueOrderPrint(id,'accepted');
     if(body.action==='status'&&status==='canceled')await enqueueCancellation(id);
     await event('pedido '+body.action,id);
     const updated=await get('SELECT * FROM orders WHERE id=?',id);
