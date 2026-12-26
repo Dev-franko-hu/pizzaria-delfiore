@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {openHours} from './open-hours.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {mkdtempSync,rmSync,readFileSync} from 'node:fs';
@@ -27,7 +28,7 @@ test('Cardápio: ocultar, reexibir e excluir sem reutilizar ID nem alterar venda
  try{
   await start();await call(admin+'login',{password},false);
   const s=await call(admin+'settings');
-  await call(admin+'settings',{...s,acceptingOrders:true,pickup:true,address:'Rua teste 10',phone:'5511999999999',hours:'18h',privacy:'Teste',city:'Caieiras',zones:[{name:'Centro',fee:0}],payments:['cash'],minimum:0});
+  await call(admin+'settings',{...s,...openHours(),acceptingOrders:true,pickup:true,address:'Rua teste 10',phone:'5511999999999',hours:'18h',privacy:'Teste',city:'Caieiras',zones:[{name:'Centro',fee:0}],payments:['cash'],minimum:0});
   await t.test('criação, ocultação e reexibição sem alterar conteúdo',async()=>{
    let c=await update(item);iid=c.items.at(-1).id;neighbor=structuredClone(c.items[iid-1]);
    c=await update(flavor);fid=c.savory.length-1;pid=c.items.find(p=>p.type==='s'&&p.flavor===fid).id;

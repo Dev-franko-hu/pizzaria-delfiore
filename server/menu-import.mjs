@@ -1,6 +1,7 @@
 import source from './menu-delfiore-2026-12.json' with {type:'json'};
 import {read,write,event,tx} from './database.mjs';
 
+export const menuExtras=[["Bebidas - 2 litros","Coca-Cola",18,"2 litros"],["Bebidas - 2 litros","Guaraná Antarctica",15,"2 litros"],["Bebidas - 2 litros","Fanta Laranja ou Uva",15,"2 litros"],["Bebidas - 2 litros","Convenção Guaraná",10,"2 litros"],["Bebidas - 2 litros","Convenção Frutaina",10,"2 litros"],["Bebidas - 2 litros","Suco Del Valle Uva ou Laranja",18,"2 litros"],["Bebidas - lata","Coca-Cola",7,"Lata"],["Bebidas - lata","Guaraná",7,"Lata"],["Bebidas - lata","Suco Del Valle",7,"Lata"],["Sobremesas","Cone de Chocolate",10,""]];
 const version='delfiore-cardapio-2026-12-v1';
 const backupKey='catalog_backup_'+version;
 const tombItem=id=>({id,name:'',desc:'',cat:'',price:0,img:'',options:[],archived:true,deleted:true});
@@ -24,6 +25,13 @@ export function replaceMenu(previous){
       list.push([name,desc,price,0,img,false,false,{group,code,custom:!!custom}]);
     }else if(fixed)p.fixed=true;
     catalog.items.push(p);
+  }
+  // Preserve the drinks and dessert installed before the first import, with fresh IDs.
+  for(const [cat,name] of menuExtras){
+    const extra=previous.items.find(p=>!p.deleted&&!p.type&&p.cat===cat&&p.name===name);
+    if(!extra)continue;
+    if(!catalog.categories.includes(cat))catalog.categories.push(cat);
+    catalog.items.push({...extra,id:catalog.items.length});
   }
   return catalog;
 }

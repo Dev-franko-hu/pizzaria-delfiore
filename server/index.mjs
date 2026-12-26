@@ -1,7 +1,7 @@
 import http from 'node:http';
 import * as database from './database.mjs';
 import assetNames from './assets.json' with {type:'json'};
-import {importNewMenu,isCustomFlavor,validCustomIngredients} from './menu-import.mjs';
+import {importNewMenu,isCustomFlavor,validCustomIngredients,menuExtras} from './menu-import.mjs';
 import {enqueueOrderPrint,enqueueCancellation,printingAdmin,printingAdminAction,claimPrint,acknowledgePrint} from './printing.mjs';
 import {randomBytes, randomUUID, scryptSync, timingSafeEqual, createHash} from 'node:crypto';
 import {readFileSync, existsSync, statSync} from 'node:fs';
@@ -22,7 +22,7 @@ const cents=(v,label='Valor')=>{check(typeof v==='number'&&Number.isFinite(v)&&v
 const flag=(v)=>{check(typeof v==='boolean','Informe verdadeiro ou falso.');return v};
 const arr=(v,max)=>{check(Array.isArray(v)&&v.length<=max,'Lista inválida.');return v};
 const norm=(s)=>s.trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-const methodLabels={'pix':'Pix manual','card-credit':'Cartão de crédito na entrega/retirada','card-debit':'Cartão de débito na entrega/retirada','cash':'Dinheiro'};
+const methodLabels={'pix':'Pix manual','card-credit':'Cartão de crédito na entrega/retirada','card-debit':'Cartão de débito na entrega/retirada','cash':'Dinheiro',alelo:'Alelo',ticket:'Ticket',voucher:'Voucher'};
 const statusLabels={new:'Recebido',accepted:'Aceito',preparing:'Em preparo',ready:'Pronto',out:'Saiu para entrega',completed:'Concluído',canceled:'Cancelado'};
 const sizeLabels={grande:'Pizza grande',broto:'Pizza broto',mini:'Mini pizza',calzone:'Calzone'};
 const catalog=()=>read('catalog'), settings=()=>read('settings');
@@ -87,8 +87,7 @@ async function applyMenuExtras(){
   if(await read(key))return;
   const c=await catalog();
   if(!c||!Array.isArray(c.items)||!Array.isArray(c.categories))throw Error('Cardápio inválido.');
-  const rows=[["Bebidas - 2 litros","Coca-Cola",18,"2 litros"],["Bebidas - 2 litros","Guaraná Antarctica",15,"2 litros"],["Bebidas - 2 litros","Fanta Laranja ou Uva",15,"2 litros"],["Bebidas - 2 litros","Convenção Guaraná",10,"2 litros"],["Bebidas - 2 litros","Convenção Frutaina",10,"2 litros"],["Bebidas - 2 litros","Suco Del Valle Uva ou Laranja",18,"2 litros"],["Bebidas - lata","Coca-Cola",7,"Lata"],["Bebidas - lata","Guaraná",7,"Lata"],["Bebidas - lata","Suco Del Valle",7,"Lata"],["Sobremesas","Cone de Chocolate",10,""]];
-  for(const [cat,name,price,desc] of rows){
+  for(const [cat,name,price,desc] of menuExtras){
    if(!c.categories.includes(cat))c.categories.push(cat);
    if(c.items.some(p=>!p.deleted&&p.cat===cat&&p.name===name))continue;
    c.items.push({id:c.items.length,cat,name,price,desc,img:'',options:[],archived:false});
@@ -102,7 +101,7 @@ async function publicCatalog(){
   const c=await catalog();for(const p of c.items)if(p.type&&p.flavor==null&&p.size!=='mini'){const prices=(p.type==='s'?c.savory:c.sweet).filter(f=>!f[5]).map(f=>f[p.size==='broto'?3:2]);if(prices.length)p.price=Math.min(...prices)}return {...c,stock:[]};
 }
 async function publicSettings(){
-  const s=await settings();return {name:s.name,acceptingOrders:scheduledOpen(s),scheduleEnabled:!!s.scheduleEnabled,orderingEnabled:!!s.acceptingOrders,schedule:s.schedule||[],serverTime:new Date().toISOString(),delivery:s.delivery,pickup:s.pickup,address:s.address,phone:s.phone,hours:s.hours,deliveryEta:s.deliveryEta,pickupEta:s.pickupEta,city:s.city,zones:s.zones,minimum:s.minimum,payments:s.payments.filter(p=>p!=='pix'||s.pixKey),privacy:s.privacy};
+  const s=await settings();return {name:s.name,acceptingOrders:scheduledOpen(s),scheduleEnabled:!!s.scheduleEnabled,orderingEnabled:!!s.acceptingOrders,schedule:s.schedule||[],serverTime:new Date().toISOString(),delivery:s.delivery,pickup:s.pickup,address:s.address,phone:s.phone,...(s.showContacts?{email:s.email,landline:s.landline}:{}),hours:s.hours,deliveryEta:s.deliveryEta,pickupEta:s.pickupEta,city:s.city,zones:s.zones,minimum:s.minimum,payments:s.payments.filter(p=>p!=='pix'||s.pixKey),privacy:s.privacy};
 }
 async function orderQuote(body,staff=false){
   const c=await catalog(),s=await settings();
@@ -216,9 +215,16 @@ async function alterOrder(id,body){
 async function updateSettings(b){
  return tx(async()=>{
   const s=await settings();const n={...s,name:str(b.name,'Nome da loja',100,1),acceptingOrders:flag(b.acceptingOrders),delivery:flag(b.delivery),pickup:flag(b.pickup),address:str(b.address,'Endereço',250),phone:str(b.phone,'WhatsApp',20).replace(/\D/g,''),hours:str(b.hours,'Horário',300),deliveryEta:str(b.deliveryEta,'Prazo entrega',50,1),pickupEta:str(b.pickupEta,'Prazo retirada',50,1),city:str(b.city,'Cidade',100),minimum:int(b.minimum,'Pedido mínimo'),pixKey:str(b.pixKey,'Chave Pix',150),pixName:str(b.pixName,'Titular Pix',120),privacy:str(b.privacy??'','Aviso de privacidade',2000)};
+  n.email=str(b.email===undefined?s.email??'':b.email,'E-mail',254);
+  check(!n.email||/^[^\s@<>]+@[^\s@<>.]+(?:\.[^\s@<>.]+)+$/.test(n.email),'Informe um e-mail válido na aba Contato.');
+  const fixed=str(b.landline===undefined?s.landline??'':b.landline,'Telefone fixo',24);
+  const digits=fixed.replace(/\D/g,'');
+  check(!fixed||(/^\+?[\d ().-]+$/.test(fixed)&&/^(?:55)?[1-9]\d{9}$/.test(digits)),'Informe o DDD e os 8 dígitos do telefone fixo na aba Contato.');
+  n.landline=digits.slice(-10);
+  n.showContacts=b.showContacts===undefined?!!s.showContacts:flag(b.showContacts);
   check(!n.phone||/^55\d{10,11}$/.test(n.phone),'WhatsApp deve estar no formato 55 + DDD + número.');
   n.zones=arr(b.zones,200).map(z=>{check(z&&typeof z==='object'&&!Array.isArray(z),'Bairro inválido.');return {name:str(z.name,'Bairro',100,1),fee:int(z.fee,'Taxa de entrega',0,100000)}});check(new Set(n.zones.map(z=>norm(z.name))).size===n.zones.length,'Bairro duplicado.');
-  n.payments=arr(b.payments,4);check(new Set(n.payments).size===n.payments.length&&n.payments.every(p=>methodLabels[p]),'Forma de pagamento inválida.');
+  n.payments=arr(b.payments,Object.keys(methodLabels).length);check(new Set(n.payments).size===n.payments.length&&n.payments.every(p=>typeof p==='string'&&Object.hasOwn(methodLabels,p)),'Forma de pagamento inválida.');
   if(b.scheduleEnabled!==undefined){n.scheduleEnabled=flag(b.scheduleEnabled);check(Array.isArray(b.schedule)&&b.schedule.length===7,'Informe os sete dias da semana.');n.schedule=b.schedule.map(d=>{check(d&&typeof d==='object','Dia inválido.');const enabled=flag(d.enabled),open=d.open,close=d.close;check(typeof open==='string'&&typeof close==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(open)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(close)&&(!enabled||open!==close),'Horário inválido.');return {enabled,open,close}});if(n.scheduleEnabled)check(n.schedule.some(d=>d.enabled),'Ative pelo menos um dia.');}
   if(n.acceptingOrders){check(n.address&&n.phone&&n.hours&&n.privacy,'Preencha endereço, WhatsApp, horário e aviso de privacidade para abrir a loja.');check(n.delivery||n.pickup,'Ative entrega ou retirada.');if(n.delivery)check(n.city&&n.zones.length,'Cadastre a cidade e os bairros de entrega.');check(n.payments.length&&(!n.payments.includes('pix')||(n.pixKey&&n.pixName)),'Configure chave e titular Pix ou desative Pix.')}
   await write('settings',n);await event('configurações alteradas');return n;

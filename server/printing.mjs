@@ -122,7 +122,7 @@ export function receiptText(j,row,storeName='Pizzaria Delfiore'){
  out.push('--------------------------------','ITENS');
  for(const l of p.lines){out.push(l.qty+' x '+clean(l.name)+'  '+money(l.total));if(l.detail)out.push('  '+clean(l.detail));if(l.note)out.push('  OBS: '+clean(l.note))}
  if(p.orderNote)out.push('OBS GERAL: '+clean(p.orderNote));
- const pay={cash:'Dinheiro',pix:'Pix manual','card-credit':'Cartao credito','card-debit':'Cartao debito'};
+ const pay={cash:'Dinheiro',pix:'Pix manual','card-credit':'Cartao credito','card-debit':'Cartao debito',alelo:'Alelo',ticket:'Ticket',voucher:'Voucher'};
  out.push('--------------------------------','Subtotal: '+money(p.subtotal),'Entrega: '+money(p.fee),'Desconto: '+money(p.discount),'TOTAL: '+money(row.total),'Pagamento: '+(pay[row.payment]||clean(row.payment)),row.paid?'PAGAMENTO CONFIRMADO':'A RECEBER');
  if(p.change)out.push('Troco para: '+money(p.change));
  out.push('--------------------------------','');return out.join('\n');

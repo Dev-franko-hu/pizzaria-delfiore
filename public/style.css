@@ -23,3 +23,62 @@ html:has(dialog[open]){overflow:hidden}dialog{padding:0;border:0;color:inherit;b
 /* Category navigation: full desktop grid, swipeable mobile chips. */
 :root{--nav:116px}.navInner{display:flex;flex-direction:column-reverse;justify-content:center;gap:8px;padding:8px 0}.nav .search{width:100%;max-width:420px;height:36px;flex:none;align-self:flex-end}.nav .tabs{width:100%;height:auto;flex:none;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;overflow:visible}.nav .tabs .categoryTab{min-width:0;min-height:44px;padding:7px 6px;border:1px solid #eadfe2;border-radius:10px;background:#faf7f8;color:#42232c;font-size:.85rem;line-height:1.2;white-space:normal}.nav .tabs .categoryTab.active{background:#790e2c;color:white;border-color:#790e2c}.nav .tabs .categoryTab:hover:not(.active){background:#f4e7eb;color:#790e2c}.section{scroll-margin-top:calc(var(--head) + var(--nav) + 8px)}
 @media(max-width:900px){:root{--nav:112px}.nav .tabs{display:flex;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#b98a98 transparent;padding:3px 2px 7px;gap:8px}.nav .tabs .categoryTab{flex:0 0 auto;white-space:nowrap;padding:9px 15px;font-size:.9rem}.nav .search{max-width:none;align-self:stretch}.navInner{gap:5px}}
+/* Informações da loja */
+.shopHeader{display:flex;align-items:center;flex:none;gap:14px;padding:18px 22px;color:white;background:radial-gradient(ellipse at top left,#9f2239,transparent 75%),linear-gradient(120deg,#740d21,#420715)}
+.shopHeader img{width:75px;height:64px;object-fit:contain;filter:drop-shadow(0 3px 5px #32010a55)}
+.shopHeader h2{font-size:1.36rem;line-height:1.2;overflow-wrap:anywhere;letter-spacing:-.035em}
+.shopHeader .round{margin-left:auto;background:#ffffff15;color:#fff;border:1px solid #ffffff50;width:40px;height:40px;flex:none}
+.shopHeader .round:hover{background:#ffffff33}
+.shopHeader svg,.shopInfo svg{width:20px;height:20px;display:block;flex:none}
+.shopStatus{display:flex;gap:7px;align-items:center;font-size:.84rem;color:#ffe9e6;margin-top:6px}
+.shopStatus:before{content:"";width:7px;height:7px;border-radius:50%;background:#ffba8d}
+.shopStatus.taking:before{background:#7aeab1}
+.shopInfo{font-size:.94rem;padding-bottom:18px;line-height:1.45}
+.shopInfo svg{color:var(--wine)}
+.serviceTimes{background:#fbf5f1;border-radius:14px;display:grid;grid-template-columns:1fr 1fr;padding:15px 0}
+.serviceTimes>div{display:flex;justify-content:center;gap:12px;align-items:center;min-width:0;padding:0 6px;overflow-wrap:anywhere}
+.serviceTimes>div+div{border-left:1px solid #e4d6d2}
+.serviceTimes svg{width:25px;height:25px}
+.serviceTimes span{font-size:.84rem;color:#69524d;display:block}
+.serviceTimes strong{font-size:1.07rem}
+.shopInfo section,.weekHours{border-bottom:1px solid var(--line);padding:16px 0}
+.shopInfo h3,.weekHours summary{display:flex;align-items:center;gap:9px;font-size:1rem;margin:0;line-height:1.35}
+.weekHours summary{cursor:pointer;list-style:none;min-height:28px}
+.weekHours summary::-webkit-details-marker{display:none}
+.weekHours summary span{margin-left:auto;font-size:.87rem;color:#604c50;text-align:right}
+.weekHours summary svg:last-child{width:17px}
+.weekHours[open] summary svg:last-child{transform:rotate(180deg)}
+.weekHours>div{margin-top:10px;font-size:.9rem;color:#54454a;font-variant-numeric:tabular-nums}
+.weekHours>div>div{display:flex;justify-content:space-between;gap:8px;padding:5px 10px;border-radius:7px}
+.currentDay{color:var(--wine);background:#fff2f3;font-weight:700}
+.weekHours p,.place p{white-space:pre-line;overflow-wrap:anywhere;color:#554d50;margin-top:7px}
+.place{position:relative}
+.place h3{padding-right:112px}
+.place a{position:absolute;right:0;top:14px;display:flex;align-items:center;gap:3px;color:var(--wine);font-weight:700;font-size:.86rem;text-decoration:none;padding:3px 0}
+.place a:hover{text-decoration:underline}
+.place a svg{width:16px;height:16px}
+.shopInfo ul{padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:6px;margin:11px 0 0}
+.shopInfo li{font-size:.82rem;background:#f7f5f5;border:1px solid #eee9e8;color:#43373b;padding:5px 10px;border-radius:8px}
+.contactLinks{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.contactLinks a{display:flex;align-items:center;justify-content:center;gap:7px;color:var(--wine);flex:1 1 auto;min-height:44px;padding:9px 12px;text-decoration:none;border-radius:11px;border:1px solid #e3d5d9;font-weight:700;font-size:.88rem;text-align:center;overflow-wrap:anywhere}
+.contactLinks a:hover{background:#fbf5f5}
+.contactLinks a.waLink{color:#096340;background:#edf9f2;border-color:#cae9da}
+.contactLinks a.waLink:hover{background:#dff3e7}
+.waLink svg{color:inherit}
+@media(max-width:480px){
+ .shopHeader{padding:16px;gap:10px}
+ .shopHeader img{width:60px;height:52px}
+ .shopHeader h2{font-size:1.18rem}
+ .serviceTimes>div{gap:8px}
+ .serviceTimes strong{font-size:.96rem}
+ .shopInfo section,.weekHours{padding:14px 0}
+ .weekHours summary{gap:6px}
+ .weekHours summary span{font-size:.8rem}
+ .contactLinks a{padding:9px 7px}
+}
+@media(max-width:355px){
+ .serviceTimes svg{display:none}
+ .weekHours summary{flex-wrap:wrap}
+ .weekHours summary span{order:3;width:100%;text-align:left;padding-left:26px}
+ .weekHours summary svg:last-child{margin-left:auto}
+}

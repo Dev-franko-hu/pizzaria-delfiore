@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {openHours} from './open-hours.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {mkdtempSync,rmSync,readFileSync} from 'node:fs';
@@ -46,14 +47,16 @@ test('Importação autenticada, transacional, sem repetir nem perder venda anter
  const pizza=(p,other)=>({id:p.id,qty:1,size:'grande',flavors:[p.flavor,...(other?[other.flavor]:[])],border:0});
  try{
   await start();await call(a+'login',{password},false);
-  const s=await call(a+'settings');await call(a+'settings',{...s,acceptingOrders:true,pickup:true,payments:['cash'],minimum:0,address:'Rua teste 10',phone:'5511999999999',hours:'18h',privacy:'Teste',city:'Caieiras',zones:[{name:'Centro',fee:0}]});const storedSettings=await call(a+'settings');
+  const s=await call(a+'settings');await call(a+'settings',{...s,...openHours(),acceptingOrders:true,pickup:true,payments:['cash'],minimum:0,address:'Rua teste 10',phone:'5511999999999',hours:'18h',privacy:'Teste',city:'Caieiras',zones:[{name:'Centro',fee:0}]});const storedSettings=await call(a+'settings');
   const old=(await call('/api/menu',undefined,false)).catalog, oldLine=pizza(old.items[0]);
   const quote=await call(a+'pdv/quote',{...qbase,cart:[oldLine]});
   const sale=await call(a+'pdv/orders',{...qbase,cart:[oldLine],expectedTotal:quote.total,requestId:randomUUID(),paymentConfirmed:true},true,201);
   await call(a+'catalog',{action:'import-new-menu',confirmed:true},false,401);
   await call(a+'catalog',{action:'import-new-menu',confirmed:false},true,400);
   const c=await call(a+'catalog',{action:'import-new-menu',confirmed:true});const active=c.items.filter(p=>!p.deleted);
-  assert.equal(active.length,133);assert.ok(active.every(p=>p.id>=old.items.length));
+  assert.equal(active.length,143);assert.ok(active.every(p=>p.id>=old.items.length));
+  assert.equal(active.filter(p=>p.cat.startsWith('Bebidas - ')).length,9);
+  assert.equal(active.filter(p=>p.name==='Cone de Chocolate').length,1);
   assert.deepEqual((await call(a+'orders'))[0].lines,sale.lines);
   assert.equal((await call(a+'overview')).stats.received,sale.total);
   assert.deepEqual(await call(a+'settings'),storedSettings);
@@ -79,7 +82,7 @@ test('Importação autenticada, transacional, sem repetir nem perder venda anter
   // Restart check: catalog and prior records persisted.
   const stopped=new Promise(r=>proc.once('exit',r));proc.kill();await stopped;await start();
   const pub=(await call('/api/menu',undefined,false)).catalog;
-  assert.equal(pub.items[cal.id].price,51);assert.equal(pub.items.filter(p=>!p.deleted).length,133);
+  assert.equal(pub.items[cal.id].price,51);assert.equal(pub.items.filter(p=>!p.deleted).length,143);
   assert.deepEqual((await call(a+'orders'))[0].lines,sale.lines);
  }finally{if(proc&&proc.exitCode===null){const stopped=new Promise(r=>proc.once('exit',r));proc.kill();await stopped}rmSync(dir,{recursive:true,force:true})}
 });
@@ -87,7 +90,7 @@ test('Importação autenticada, transacional, sem repetir nem perder venda anter
 test('Interfaces mostram cardápio novo, produtos, categorias, 8 fatias e importação única',async()=>{
  const {default:vm}=await import('node:vm');
  const c=replaceMenu(original),els=new Map();
- const node=()=>({innerHTML:'',textContent:'',value:'',classList:{add(){},remove(){},toggle(){}},querySelectorAll:()=>[],querySelector(){return node()},close(){},showModal(){},open:false,addEventListener(){}});
+ const node=()=>({dataset:{},innerHTML:'',textContent:'',value:'',classList:{add(){},remove(){},toggle(){}},querySelectorAll:()=>[],querySelector(){return node()},close(){},showModal(){},open:false,addEventListener(){}});
  const document={querySelector(s){if(!els.has(s))els.set(s,node());return els.get(s)},querySelectorAll:()=>[],addEventListener(){}};
  const ctx=vm.createContext({document,console,Intl,Date,clearTimeout,setTimeout,URLSearchParams,confirm:()=>true,window:{scrollTo(){}},catalog:c,original,localStorage:{getItem:()=>null,setItem(){}}});
  const ev=s=>vm.runInContext(s,ctx);

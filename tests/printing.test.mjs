@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {openHours} from './open-hours.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
@@ -62,7 +63,7 @@ test('Comandas: fila persistente, autenticação isolada, teste, impressão simu
   await t.test('PDV e site: criação idempotente, fila automática, dados do pedido preservados',async()=>{
    order=await pdvOrder();
    const s=await call('/api/admin/settings',undefined,{admin:true});
-   await call('/api/admin/settings',{...s,acceptingOrders:true,address:'Rua Teste 99',phone:'5511999990000',hours:'18h',privacy:'Teste',city:'Caieiras',zones:[{name:'Centro',fee:500}],payments:['cash'],minimum:0},{admin:true});
+   await call('/api/admin/settings',{...s,...openHours(),acceptingOrders:true,address:'Rua Teste 99',phone:'5511999990000',hours:'18h',privacy:'Teste',city:'Caieiras',zones:[{name:'Centro',fee:500}],payments:['cash'],minimum:0},{admin:true});
    const site={cart:[{id:0,qty:1,size:'grande',flavors:[0],border:0}],method:'Entrega',name:'Cliente Teste',phone:'11990000000',street:'Rua Ficticia',number:'10',district:'Centro',payment:'cash',change:10000};
    const q=await call('/api/quote',site,{headers:{Origin:base}});const b={...site,requestId:randomUUID(),expectedTotal:q.total};
    const both=await Promise.all([call('/api/orders',b,{status:201,headers:{Origin:base}}),call('/api/orders',b,{status:201,headers:{Origin:base}})]);

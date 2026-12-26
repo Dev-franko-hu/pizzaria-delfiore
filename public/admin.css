@@ -26,3 +26,21 @@
 aside{overflow-y:auto;overscroll-behavior:contain} #navigation{flex-shrink:0}
 
 #navigation .navIcon{width:22px;height:22px;flex:0 0 22px;color:#e8cbd3}#navigation button{min-height:48px;gap:12px;border-radius:10px}#navigation button.active .navIcon,#navigation button:hover .navIcon{color:#fff}#navigation button:focus-visible{outline:2px solid #f2c58a;outline-offset:2px}
+.settingsTabs{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:18px;border-bottom:1px solid var(--border);padding-bottom:10px}
+.settingsTabs button{border:1px solid transparent;background:transparent;min-height:42px;color:#51474a;padding:9px 14px}
+.settingsTabs button:hover{color:var(--wine);background:#f5e9ed}
+.settingsTabs [aria-selected=true],.settingsTabs [aria-selected=true]:hover{background:var(--wine);color:white}
+.settingsTabs button:focus-visible,.paymentChoices .check:focus-within{outline:2px solid var(--wine);outline-offset:2px}
+.paymentChoices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:10px;margin:16px 0}
+.paymentChoices .check{padding:13px;border:1px solid #ddd8da;border-radius:10px;cursor:pointer;min-height:50px;font-weight:600}
+.paymentChoices .check:has(input:checked){color:var(--wine);background:#fff6f7;border-color:#c58e9a}
+.paymentChoices input{margin:0;flex:none}
+.contactVisibility,.pixConfig{margin-top:20px;padding-top:15px;border-top:1px solid var(--border)}
+.contactVisibility .hint{margin:4px 0}
+@media(max-width:650px){
+ .settingsTabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+ .settingsTabs button{padding:8px 1px;font-size:clamp(11px,3.25vw,14px)}
+ #settingsForm .formFooter button{width:100%}
+ .paymentChoices{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .paymentChoices .check{font-size:13px;padding:10px;gap:7px}
+}
