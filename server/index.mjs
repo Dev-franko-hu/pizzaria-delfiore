@@ -462,6 +462,10 @@ export async function handler(req,res){
       if(p==='/api/admin/logout'&&m==='POST'){await run('DELETE FROM sessions WHERE hash=?',hash(token));res.setHeader('Set-Cookie',sessionCookie('',true));return json(res,200,{ok:true})}
       if(p==='/api/admin/password'&&m==='POST'){const b=await body(req);const old=str(b.old,'Senha atual',200,1),next=str(b.next,'Nova senha',200,12),saved=await read('password');check(timingSafeEqual(Buffer.from(passHash(old,saved.salt).hash,'hex'),Buffer.from(saved.hash,'hex')),'Senha atual incorreta.',403);await tx(async()=>{await write('password',passHash(next));await run('DELETE FROM sessions WHERE hash<>?',hash(token));await event('senha alterada')});return json(res,200,{ok:true})}
       if(p==='/api/admin/overview'&&m==='GET')return json(res,200,await overview(u));
+      if(p==='/api/admin/pending'&&m==='GET'){
+        const {pending}=await get("SELECT COUNT(*) AS pending FROM orders WHERE status NOT IN ('completed','canceled')");
+        return json(res,200,{pending});
+      }
       if(p==='/api/admin/orders'&&m==='GET'){const [from,to]=dateRange(u);return json(res,200,(await ordersInPeriod(from,to)).map(o=>orderOut(o,true)))}
       if(/^\/api\/admin\/orders\/E[A-F0-9]{10}$/.test(p)&&m==='POST')return json(res,200,await alterOrder(p.split('/').at(-1),await body(req)));
       if(p==='/api/admin/settings'&&m==='GET'){const s=await settings();return json(res,200,{...s,payments:s.payments.filter(k=>k!=='pix'||pixReady(s)),pixVerified:pixReady(s),paymentNames:paymentNames(s),effectiveOpen:scheduledOpen(s)});}

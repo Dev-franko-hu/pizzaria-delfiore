@@ -11,7 +11,43 @@ const dlg=$('#modal');
 function toast(msg,err=false){const t=$('#toast');t.textContent=msg;t.className='visible'+(err?' errorToast':'');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.className='',3500)}
 async function api(url,data){let r,j;try{r=await fetch('/api/admin/'+url,{...(data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}),...(typeof AbortSignal!=='undefined'&&typeof AbortSignal.timeout==='function'?{signal:AbortSignal.timeout(20000)}:{})});j=await r.json()}catch{throw Object.assign(new Error('Não foi possível confirmar a operação. Verifique a conexão antes de tentar novamente.'),{status:r?.status})}if(r.status===401&&url!=='login')showLogin();if(!r.ok)throw Object.assign(new Error(j.error||'Falha na operação.'),{status:r.status});return j}
 function showLogin(){session=false;pdvReset();clearInterval(refreshTimer);$('#shell').hidden=true;$('#login').hidden=false;dlg.close();$('#loginForm').reset()}
-function showShell(){session=true;$('#login').hidden=true;$('#shell').hidden=false;load();clearInterval(refreshTimer);refreshTimer=setInterval(async()=>{if(!session||dlg.open)return;try{if(view==='printing'){const p=await api('printing');if(view==='printing'&&!dlg.open){printingState=p;render()}return}const version=renderVersion,a=await api('overview?'+query());if(version!==renderVersion||dlg.open)return;$('#pending').textContent=a.stats.pending||'';if(view==='orders'&&$('#orderRows')){state=a;renderOrderRows();return}if(view==='overview'||(view==='finance'&&!$('#periodForm')?.contains(document.activeElement))){state=a;render()}}catch{}},20000)}
+function showShell(){
+ session=true;
+ $('#login').hidden=true;
+ $('#shell').hidden=false;
+ load();
+ clearInterval(refreshTimer);
+ let refreshing=false;
+ refreshTimer=setInterval(async()=>{
+  if(!session||dlg.open||refreshing||document.hidden)return;
+  refreshing=true;
+  const version=renderVersion,current=view;
+  const stillCurrent=()=>session&&version===renderVersion&&current===view&&!dlg.open;
+  try{
+   if(current==='printing'){
+    const result=await api('printing');
+    if(stillCurrent()&&!$('#content').contains(document.activeElement)){printingState=result;render()}
+    return;
+   }
+   if(current==='orders'){
+    const [orders,counts]=await Promise.all([api('orders?'+query()),api('pending')]);
+    if(!stillCurrent())return;
+    $('#pending').textContent=counts.pending||'';
+    state={...state,orders};
+    const rows=$('#orderRows');
+    if(rows&&!rows.contains(document.activeElement))renderOrderRows();
+    return;
+   }
+   if(current==='overview'||current==='finance'){
+    const result=await api('overview?'+query());
+    if(stillCurrent()&&!$('#periodForm')?.contains(document.activeElement)){state=result;render()}
+    return;
+   }
+   const counts=await api('pending');
+   if(stillCurrent())$('#pending').textContent=counts.pending||'';
+  }catch{}finally{refreshing=false}
+ },20000);
+}
 const query=()=>new URLSearchParams(period).toString();
 async function load(){
  const v=++renderVersion;$('#viewTitle').textContent=labels[view];$$('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
