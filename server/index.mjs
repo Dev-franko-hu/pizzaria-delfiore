@@ -23,6 +23,21 @@ const flag=(v)=>{check(typeof v==='boolean','Informe verdadeiro ou falso.');retu
 const arr=(v,max)=>{check(Array.isArray(v)&&v.length<=max,'Lista inválida.');return v};
 const norm=(s)=>s.trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const methodLabels={'pix':'Pix manual','card-credit':'Cartão de crédito na entrega/retirada','card-debit':'Cartão de débito na entrega/retirada','cash':'Dinheiro',alelo:'Alelo',ticket:'Ticket',voucher:'Voucher'};
+const defaultPaymentNames={...methodLabels,'card-credit':'Cartão de crédito','card-debit':'Cartão de débito'};
+function paymentNames(s){return {...defaultPaymentNames,...s.paymentNames}}
+function validatePaymentNames(value){
+  check(value&&typeof value==='object'&&!Array.isArray(value),'Lista de pagamentos inválida.');
+  const names={...defaultPaymentNames};
+  for(const [key,raw] of Object.entries(value)){
+    check(Object.hasOwn(defaultPaymentNames,key)||/^custom-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(key),'Código de pagamento inválido.');
+    const name=str(raw,'Nome da forma de pagamento',50,1);
+    check(!/[\u0000-\u001f\u007f-\u009f<>]/.test(name)&&/[\p{L}\p{N}]/u.test(name),'Informe um nome válido para a forma de pagamento.');
+    names[key]=name.replace(/\s+/g,' ');
+  }
+  const unique=new Set(Object.values(names).map(norm));
+  check(unique.size===Object.keys(names).length,'Já existe uma forma de pagamento com esse nome.');
+  return names;
+}
 const statusLabels={new:'Recebido',accepted:'Aceito',preparing:'Em preparo',ready:'Pronto',out:'Saiu para entrega',completed:'Concluído',canceled:'Cancelado'};
 const sizeLabels={grande:'Pizza grande',broto:'Pizza broto',mini:'Mini pizza',calzone:'Calzone'};
 const catalog=()=>read('catalog'), settings=()=>read('settings');
@@ -101,7 +116,8 @@ async function publicCatalog(){
   const c=await catalog();for(const p of c.items)if(p.type&&p.flavor==null&&p.size!=='mini'){const prices=(p.type==='s'?c.savory:c.sweet).filter(f=>!f[5]).map(f=>f[p.size==='broto'?3:2]);if(prices.length)p.price=Math.min(...prices)}return {...c,stock:[]};
 }
 async function publicSettings(){
-  const s=await settings();return {name:s.name,acceptingOrders:scheduledOpen(s),scheduleEnabled:!!s.scheduleEnabled,orderingEnabled:!!s.acceptingOrders,schedule:s.schedule||[],serverTime:new Date().toISOString(),delivery:s.delivery,pickup:s.pickup,address:s.address,phone:s.phone,...(s.showContacts?{email:s.email,landline:s.landline}:{}),hours:s.hours,deliveryEta:s.deliveryEta,pickupEta:s.pickupEta,city:s.city,zones:s.zones,minimum:s.minimum,payments:s.payments.filter(p=>p!=='pix'||s.pixKey),privacy:s.privacy};
+  const s=await settings(),names=paymentNames(s),payments=s.payments.filter(p=>p!=='pix'||s.pixKey);
+  return {name:s.name,acceptingOrders:scheduledOpen(s),scheduleEnabled:!!s.scheduleEnabled,orderingEnabled:!!s.acceptingOrders,schedule:s.schedule||[],serverTime:new Date().toISOString(),delivery:s.delivery,pickup:s.pickup,address:s.address,phone:s.phone,...(s.showContacts?{email:s.email,landline:s.landline}:{}),hours:s.hours,deliveryEta:s.deliveryEta,pickupEta:s.pickupEta,city:s.city,zones:s.zones,minimum:s.minimum,payments,paymentNames:Object.fromEntries(payments.map(k=>[k,names[k]])),privacy:s.privacy};
 }
 async function orderQuote(body,staff=false){
   const c=await catalog(),s=await settings();
@@ -148,7 +164,10 @@ async function orderQuote(body,staff=false){
   }else if(!staff)check(s.pickup,'Retirada indisponível.',409);
   const table=staff&&method==='Mesa'?str(body.table??'','Mesa',30,1):'';
   const orderNote=staff?str(body.orderNote??'','Observação geral',500):'';
-  const payment=body.payment;check(s.payments.includes(payment)&&methodLabels[payment]&&(payment!=='pix'||s.pixKey),'Forma de pagamento indisponível.');
+  const payment=body.payment, names=paymentNames(s);
+  check(s.payments.includes(payment)&&Object.hasOwn(names,payment)&&(payment!=='pix'||s.pixKey),'Forma de pagamento indisponível.');
+  const paymentLabel=names[payment];
+  check(body.expectedPaymentName===undefined||body.expectedPaymentName===paymentLabel,'A forma de pagamento mudou. Atualize e escolha novamente.',409);
   const code=str(body.coupon??'','Cupom',32).toUpperCase();let discount=0;
   if(code){
     const cp=await get('SELECT * FROM coupons WHERE code=?',code);
@@ -160,11 +179,11 @@ async function orderQuote(body,staff=false){
   const total=subtotal+fee-discount;
   const change=payment==='cash'&&body.change!==''&&body.change!=null?int(body.change,'Troco',0,10000000):0;
   check(!change||change>=total,'Valor para troco menor que o total.');
-  return {lines,subtotal,fee,discount,total,method,customer,address,payment,change,coupon:code,origin,table,orderNote};
+  return {lines,subtotal,fee,discount,total,method,customer,address,payment,paymentLabel,change,coupon:code,origin,table,orderNote};
 }
 function orderOut(row,admin=false){
   const p=JSON.parse(row.payload);
-  const clean={id:row.id,status:row.status,statusLabel:statusLabels[row.status],payment:row.payment,paymentLabel:methodLabels[row.payment],paid:!!row.paid,created:row.created,updated:row.updated,lines:p.lines,subtotal:p.subtotal,fee:p.fee,discount:p.discount,total:row.total,method:p.method,coupon:p.coupon,history:p.history||[]};
+  const clean={id:row.id,status:row.status,statusLabel:statusLabels[row.status],payment:row.payment,paymentLabel:p.paymentLabel||methodLabels[row.payment],paid:!!row.paid,created:row.created,updated:row.updated,lines:p.lines,subtotal:p.subtotal,fee:p.fee,discount:p.discount,total:row.total,method:p.method,coupon:p.coupon,history:p.history||[]};
   if(admin)return {...clean,origin:p.origin||'Site',table:p.table||'',orderNote:p.orderNote||'',customer:p.customer,address:p.address,change:p.change,notes:p.notes||'',ageConfirmed:!!p.ageConfirmed,reserved:p.reserved||{},token:row.token};
   if(row.payment==='pix'&&!row.paid&&row.status!=='canceled'){clean.pixKey=p.pixKey;clean.pixName=p.pixName}
   if(p.method==='Retirada')clean.pickupAddress=p.pickupAddress;
@@ -184,7 +203,7 @@ async function makeOrder(body,staff=false){
     check(staff||scheduledOpen(s),'A pizzaria está fechada para novos pedidos. Seu pedido não foi registrado.',409);
     await run('INSERT INTO orders(id,token,request_id,request_hash,status,payment,paid,total,created,updated,payload) VALUES(?,?,?,?,?,?,?,?,?,?,?)',id,token,requestId,requestHash,'new',q.payment,paid,q.total,timestamp,timestamp,JSON.stringify(p));
     await enqueueOrderPrint(id);
-    if(paid&&q.total)await run('INSERT INTO ledger(kind,amount,label,method,order_id,created) VALUES(?,?,?,?,?,?)','sale',q.total,'Recebimento PDV '+id,q.payment,id,timestamp);
+    if(paid&&q.total)await run('INSERT INTO ledger(kind,amount,label,method,order_id,created) VALUES(?,?,?,?,?,?)','sale',q.total,'Recebimento PDV '+id,q.paymentLabel,id,timestamp);
     await event(staff?'pedido PDV criado':'pedido criado',id);return {...orderOut(await get('SELECT * FROM orders WHERE id=?',id),staff),token};
   });
 }
@@ -197,14 +216,14 @@ async function alterOrder(id,body){
       check(next[status]?.includes(target),'Mudança de status não permitida.',409);
       if(target==='completed')check(paid||row.total===0,'Confirme o recebimento antes de concluir o pedido.',409);
       if(target==='canceled'){
-        if(paid){check(body.refundConfirmed===true,'Confirme a devolução manual do valor recebido antes de cancelar.',409);if(row.total)await run('INSERT INTO ledger(kind,amount,label,method,order_id,created) VALUES(?,?,?,?,?,?)','refund',row.total,'Estorno manual de '+id,row.payment,id,timestamp);paid=0}
+        if(paid){check(body.refundConfirmed===true,'Confirme a devolução manual do valor recebido antes de cancelar.',409);if(row.total)await run('INSERT INTO ledger(kind,amount,label,method,order_id,created) VALUES(?,?,?,?,?,?)','refund',row.total,'Estorno manual de '+id,p.paymentLabel||row.payment,id,timestamp);paid=0}
         // Only orders from before stock retirement can have legacy reservations.
         await runBatch(Object.entries(p.reserved||{}).flatMap(([sku,qty])=>[['UPDATE inventory SET qty=qty+? WHERE sku=?',qty,sku],['INSERT INTO movements(sku,delta,reason,created,order_id) VALUES(?,?,?,?,?)',sku,qty,'Cancelamento: devolução ao estoque',timestamp,id]]));
       }
       status=target;p.history.push({status,at:timestamp});
     }else if(body.action==='payment'){
       check(status!=='canceled'&&!paid,'Pedido já pago ou cancelado.',409);check(body.confirmed===true,'Confirme que recebeu o valor de verdade.');
-      if(row.total)await run('INSERT INTO ledger(kind,amount,label,method,order_id,created) VALUES(?,?,?,?,?,?)','sale',row.total,'Recebimento '+id,row.payment,id,timestamp);paid=1;
+      if(row.total)await run('INSERT INTO ledger(kind,amount,label,method,order_id,created) VALUES(?,?,?,?,?,?)','sale',row.total,'Recebimento '+id,p.paymentLabel||row.payment,id,timestamp);paid=1;
     }else if(body.action==='note'){p.notes=str(body.note??'','Nota',1000)}
     else fail('Ação inválida.');
     await run('UPDATE orders SET status=?,paid=?,updated=?,payload=? WHERE id=?',status,paid,timestamp,JSON.stringify(p),id);
@@ -224,7 +243,9 @@ async function updateSettings(b){
   n.showContacts=b.showContacts===undefined?!!s.showContacts:flag(b.showContacts);
   check(!n.phone||/^55\d{10,11}$/.test(n.phone),'WhatsApp deve estar no formato 55 + DDD + número.');
   n.zones=arr(b.zones,200).map(z=>{check(z&&typeof z==='object'&&!Array.isArray(z),'Bairro inválido.');return {name:str(z.name,'Bairro',100,1),fee:int(z.fee,'Taxa de entrega',0,100000)}});check(new Set(n.zones.map(z=>norm(z.name))).size===n.zones.length,'Bairro duplicado.');
-  n.payments=arr(b.payments,Object.keys(methodLabels).length);check(new Set(n.payments).size===n.payments.length&&n.payments.every(p=>typeof p==='string'&&Object.hasOwn(methodLabels,p)),'Forma de pagamento inválida.');
+  n.paymentNames=validatePaymentNames(b.paymentNames===undefined?paymentNames(s):b.paymentNames);
+  n.payments=arr(b.payments,Object.keys(n.paymentNames).length);
+  check(new Set(n.payments).size===n.payments.length&&n.payments.every(p=>typeof p==='string'&&Object.hasOwn(n.paymentNames,p)),'Forma de pagamento inválida.');
   if(b.scheduleEnabled!==undefined){n.scheduleEnabled=flag(b.scheduleEnabled);check(Array.isArray(b.schedule)&&b.schedule.length===7,'Informe os sete dias da semana.');n.schedule=b.schedule.map(d=>{check(d&&typeof d==='object','Dia inválido.');const enabled=flag(d.enabled),open=d.open,close=d.close;check(typeof open==='string'&&typeof close==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(open)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(close)&&(!enabled||open!==close),'Horário inválido.');return {enabled,open,close}});if(n.scheduleEnabled)check(n.schedule.some(d=>d.enabled),'Ative pelo menos um dia.');}
   if(n.acceptingOrders){check(n.address&&n.phone&&n.hours&&n.privacy,'Preencha endereço, WhatsApp, horário e aviso de privacidade para abrir a loja.');check(n.delivery||n.pickup,'Ative entrega ou retirada.');if(n.delivery)check(n.city&&n.zones.length,'Cadastre a cidade e os bairros de entrega.');check(n.payments.length&&(!n.payments.includes('pix')||(n.pixKey&&n.pixName)),'Configure chave e titular Pix ou desative Pix.')}
   await write('settings',n);await event('configurações alteradas');return n;
@@ -406,7 +427,7 @@ export async function handler(req,res){
       if(p==='/api/admin/overview'&&m==='GET')return json(res,200,await overview(u));
       if(p==='/api/admin/orders'&&m==='GET'){const [from,to]=dateRange(u);return json(res,200,(await all("SELECT * FROM orders WHERE "+localDateSQL+" BETWEEN ? AND ? ORDER BY created DESC LIMIT 10000",from,to)).map(o=>orderOut(o,true)))}
       if(/^\/api\/admin\/orders\/E[A-F0-9]{10}$/.test(p)&&m==='POST')return json(res,200,await alterOrder(p.split('/').at(-1),await body(req)));
-      if(p==='/api/admin/settings'&&m==='GET'){const s=await settings();return json(res,200,{...s,effectiveOpen:scheduledOpen(s)});}
+      if(p==='/api/admin/settings'&&m==='GET'){const s=await settings();return json(res,200,{...s,paymentNames:paymentNames(s),effectiveOpen:scheduledOpen(s)});}
       if(p==='/api/admin/settings'&&m==='POST')return json(res,200,await updateSettings(await body(req)));
       if(p==='/api/admin/printing'&&m==='GET')return json(res,200,await printingAdmin());
       if(p==='/api/admin/printing'&&m==='POST')return json(res,200,await printingAdminAction(await body(req)));

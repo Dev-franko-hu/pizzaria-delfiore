@@ -37,7 +37,7 @@ const paid=o=>badge(o.paid?'paid':'new',o.paid?'Confirmado':'Pendente');
 const exportLink=(type,label)=>'<a class="export linkButton" href="/api/admin/export/'+type+'?'+esc(query())+'">'+label+'</a>';
 const kpi=(label,value,sub,style='')=>'<div class="kpi '+style+'"><div class="label">'+label+'</div><strong>'+value+'</strong><small>'+sub+'</small></div>';
 function periodUI(){return '<form class="filters panel" id="periodForm">'+field('De','from',period.from,'date','required')+field('Até','to',period.to,'date','required')+'<div class="actions"><button class="primary" type="submit">Aplicar</button>'+btn('today','Hoje')+btn('month','Este mês')+'</div></form>'}
-function orderTable(rows){return table(['Pedido','Cliente','Status','Pagamento','Total','Recebimento',''],rows.map(o=>['<b>'+esc(o.id)+'</b><div class="hint">'+date(o.created)+'</div>',esc(o.customer.name)+'<div class="hint">'+esc(o.method)+' · '+esc(o.origin||'Site')+'</div>',badge(o.status),esc(pay[o.payment]),'<b>'+money(o.total)+'</b>',paid(o),btn('view-order','Abrir',o.id,'small')]));}
+function orderTable(rows){return table(['Pedido','Cliente','Status','Pagamento','Total','Recebimento',''],rows.map(o=>['<b>'+esc(o.id)+'</b><div class="hint">'+date(o.created)+'</div>',esc(o.customer.name)+'<div class="hint">'+esc(o.method)+' · '+esc(o.origin||'Site')+'</div>',badge(o.status),esc(o.paymentLabel||pay[o.payment]),'<b>'+money(o.total)+'</b>',paid(o),btn('view-order','Abrir',o.id,'small')]));}
 function overview(){const {stats:s,orders}=state;const counts=Object.keys(status).map(k=>[k,orders.filter(o=>o.status===k).length]);return heading('Operação da pizzaria','Acompanhe pedidos, recebimentos e alertas do período.',btn('navigate','Ver todos os pedidos','orders','primary'))+periodUI()+'<div class="kpis">'+kpi('Recebimentos de vendas',money(s.received),'Pagamentos confirmados','feature')+kpi('Pedidos registrados',s.orders,'Inclui cancelamentos')+kpi('Pedidos em andamento',s.pending,'Até a conclusão ou cancelamento')+kpi('Saldo do período',money(s.balance),'Entradas menos saídas')+kpi('Valor dos pedidos ativos',money(s.sales),'Exclui cancelados')+kpi('A receber',money(s.unpaid),'Pedidos sem confirmação')+kpi('Saídas registradas',money(s.expense),'Despesas e estornos')+kpi('Cancelados',orders.filter(o=>o.status==='canceled').length,'Pedidos cancelados no período')+'</div><div class="grid2">'+panel('Situação dos pedidos',counts.map(([k,n])=>'<div class="barRow"><span>'+status[k]+'</span><div class="bar"><div style="width:'+(orders.length?n/orders.length*100:0)+'%"></div></div><b>'+n+'</b></div>').join('')) +panel('Origem dos pedidos',['Site','Balcão','Telefone','WhatsApp','Mesa'].map(origin=>'<div class="lineItem"><b>'+esc(origin)+'</b><b>'+orders.filter(o=>(o.origin||'Site')===origin).length+'</b></div>').join(''))+'</div>'+panel('Últimos pedidos',orderTable(orders.slice(0,8)))}
 function ordersView(){const rows=state.orders.filter(o=>(orderFilter==='all'||o.status===orderFilter)&&[o.id,o.customer.name,o.customer.phone,o.origin].join(' ').toLowerCase().includes(orderQuery.toLowerCase()));return heading('Pedidos recebidos','Acompanhe a fila da cozinha e confirme pagamentos.',exportLink('orders','Exportar CSV'))+periodUI()+panel('Fila de pedidos','<div class="filters"><label class="grow">Buscar pedido, nome ou telefone<input id="orderQuery" value="'+esc(orderQuery)+'" type="search" placeholder="Buscar"></label>'+select('Status','orderFilter',[['all','Todos'],...Object.entries(status)],orderFilter)+'</div><div id="orderRows">'+orderTable(rows)+'</div>')}
 function renderOrderRows(){const rows=state.orders.filter(o=>(orderFilter==='all'||o.status===orderFilter)&&[o.id,o.customer.name,o.customer.phone,o.origin].join(' ').toLowerCase().includes(orderQuery.toLowerCase()));$('#orderRows').innerHTML=orderTable(rows)}
@@ -72,12 +72,95 @@ function catalogModal(kind,id=null){
  else {const b=p||['',0,false];body=field('Nome','name',b[0],'text','required maxlength="100"')+priceField('price',b[1],'Acréscimo (R$)')+checkbox('Ocultar borda','archived',b[2])}
  openModal((id===null?'Cadastrar':'Editar')+' '+({item:'produto',flavor:'sabor',border:'borda'}[kind]),'<form id="catalogForm" data-kind="'+kind+'" data-id="'+(id??'')+'"><div class="formGrid">'+body+'</div><div class="formFooter">'+(id!==null?btn('delete-'+kind,'Excluir definitivamente',id,'danger'):'')+'<button class="primary">Salvar alterações</button></div></form>')
 }
-function financeView(){const s=state.stats;return heading('Fluxo de caixa','Registre despesas e entradas, consulte vendas recebidas e exporte o período.','<div class="actions">'+exportLink('finance','Exportar CSV')+btn('new-ledger','Novo lançamento','','primary')+'</div>')+periodUI()+'<div class="kpis">'+kpi('Entradas',money(s.income),'Vendas recebidas + entradas manuais','feature')+kpi('Saídas',money(s.expense),'Despesas + estornos')+kpi('Saldo',money(s.balance),'Não equivale ao lucro líquido')+kpi('A receber',money(s.unpaid),'Total de pedidos sem confirmação')+'</div>'+panel('Movimentações financeiras',table(['Data','Tipo','Descrição','Forma','Pedido','Valor'],state.ledger.map(l=>[date(l.created),esc(kinds[l.kind]),esc(l.label),esc(pay[l.method]||l.method),esc(l.order_id||'—'),'<b class="'+(['sale','income'].includes(l.kind)?'positive':'negative')+'">'+(['sale','income'].includes(l.kind)?'+':'−')+money(l.amount)+'</b>'])))+'<p class="hint">Este controle não substitui contabilidade, emissão de nota fiscal ou conciliação bancária. Registre o recebimento de pedidos somente após conferir o pagamento real.</p>'}
-function ledgerModal(){openModal('Novo lançamento','<form id="ledgerForm"><div class="formGrid">'+select('Tipo','kind',[['expense','Saída / despesa'],['income','Entrada manual']],'expense')+priceField('amount','','Valor (R$)')+field('Descrição','label','','text','required maxlength="200"')+select('Forma','method',[['Dinheiro','Dinheiro'],['Pix','Pix'],['Cartão','Cartão'],...['card-credit','card-debit','alelo','ticket','voucher'].map(k=>[k,pay[k]]),['Transferência','Transferência'],['Outro','Outro']],'Dinheiro')+'</div><p class="hint">Não registre novamente uma venda recebida pelo painel de pedidos; ela já entra automaticamente no caixa.</p><div class="formFooter"><button class="primary">Registrar</button></div></form>')}
+function financeView(){const s=state.stats;return heading('Fluxo de caixa','Registre despesas e entradas, consulte vendas recebidas e exporte o período.','<div class="actions">'+exportLink('finance','Exportar CSV')+btn('new-ledger','Novo lançamento','','primary')+'</div>')+periodUI()+'<div class="kpis">'+kpi('Entradas',money(s.income),'Vendas recebidas + entradas manuais','feature')+kpi('Saídas',money(s.expense),'Despesas + estornos')+kpi('Saldo',money(s.balance),'Não equivale ao lucro líquido')+kpi('A receber',money(s.unpaid),'Total de pedidos sem confirmação')+'</div>'+panel('Movimentações financeiras',table(['Data','Tipo','Descrição','Forma','Pedido','Valor'],state.ledger.map(l=>[date(l.created),esc(kinds[l.kind]),esc(l.label),esc(Object.hasOwn(pay,l.method)?pay[l.method]:l.method),esc(l.order_id||'—'),'<b class="'+(['sale','income'].includes(l.kind)?'positive':'negative')+'">'+(['sale','income'].includes(l.kind)?'+':'−')+money(l.amount)+'</b>'])))+'<p class="hint">Este controle não substitui contabilidade, emissão de nota fiscal ou conciliação bancária. Registre o recebimento de pedidos somente após conferir o pagamento real.</p>'}
+function ledgerModal(){openModal('Novo lançamento','<form id="ledgerForm"><div class="formGrid">'+select('Tipo','kind',[['expense','Saída / despesa'],['income','Entrada manual']],'expense')+priceField('amount','','Valor (R$)')+field('Descrição','label','','text','required maxlength="200"')+select('Forma','method',[...new Set([...Object.values({...pay,...shop.paymentNames}),'Cartão','Transferência','Outro'])].map(n=>[n,n]),shop.paymentNames?.cash||'Dinheiro')+'</div><p class="hint">Não registre novamente uma venda recebida pelo painel de pedidos; ela já entra automaticamente no caixa.</p><div class="formFooter"><button class="primary">Registrar</button></div></form>')}
 function couponsView(){return heading('Cupons promocionais','Crie descontos percentuais ou fixos, controle validade e limite de utilização.',btn('new-coupon','Novo cupom','','primary'))+panel('Cupons cadastrados',table(['Código','Desconto','Mínimo','Uso','Validade','Status',''],couponState.map(c=>['<b>'+esc(c.code)+'</b>',c.kind==='percent'?c.value+'%':money(c.value),money(c.minimum),c.uses+(c.max_uses?' / '+c.max_uses:' / sem limite'),esc(c.expires||'Sem data'),badge(c.active?'active':'inactive',c.active?'Ativo':'Inativo'),btn('edit-coupon','Editar',c.code,'small')])))}
 function couponModal(code){const c=couponState.find(c=>c.code===code)||{code:'',kind:'percent',value:10,minimum:0,max_uses:0,expires:'',active:1};openModal('Cupom promocional','<form id="couponForm"><div class="formGrid">'+field('Código','code',c.code,'text','required maxlength="32" '+(code?'readonly':''))+select('Tipo','kind',[['percent','Percentual (%)'],['fixed','Valor fixo (R$)']],c.kind)+field('Desconto','value',c.kind==='fixed'?real(c.value):c.value,'number','required min="0.01" step="0.01"')+priceField('minimum',real(c.minimum),'Pedido mínimo (R$)')+field('Limite de usos (0 = ilimitado)','max_uses',c.max_uses,'number','required min="0" step="1"')+field('Válido até (opcional)','expires',c.expires,'date')+checkbox('Cupom ativo','active',c.active)+'</div><div class="formFooter"><button class="primary">Salvar cupom</button></div></form>')}
 function zoneRow(z={name:'',fee:0}){return '<div class="zone"><input aria-label="Bairro" name="zoneName" placeholder="Bairro" value="'+esc(z.name)+'" required maxlength="100"><input aria-label="Taxa (R$)" name="zoneFee" type="number" placeholder="R$" value="'+real(z.fee)+'" min="0" max="1000" step="0.01" required>'+btn('remove-zone','×','','danger')+'</div>'}
 function scheduleFields(s){return checkbox('Ativar abertura e fechamento automáticos','scheduleEnabled',s.scheduleEnabled)+'<div class="formGrid">'+['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado'].map((day,i)=>{const d=s.schedule?.[i]||{enabled:false,open:'18:00',close:'23:00'};return '<div>'+checkbox(day,'day'+i,d.enabled)+field('Abertura','open'+i,d.open,'time','required')+field('Fechamento','close'+i,d.close,'time','required')+'</div>'}).join('')+'</div><p class="hint">Horário de Brasília. Sem programação ativa, o site não recebe pedidos. Mantenha Receber novos pedidos ativado para permitir a abertura automática. Desative para fechar emergencialmente.</p>'}
+const paymentIcon=kind=>{
+ const paths={
+  pix:'M3 12 12 3l9 9-9 9Z M6 9h3l3 3 3-3h3M6 15h3l3-3 3 3h3',
+  card:'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z M2 10h20M6 15h3',
+  cash:'M2 5h20v14H2zM9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0M6 12h.1M18 12h.1',
+  voucher:'M3 5h18v5a2 2 0 0 0 0 4v5H3v-5a2 2 0 0 0 0-4V5z M15 5v2m0 4v2m0 4v2',
+  wallet:'M19 8V4L5 6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16V8H3m18 4h-5a2 2 0 0 0 0 4h5',
+  pencil:'m15 5 4 4m-16 12 5-1L21 7a2.8 2.8 0 0 0-4-4L4 16Z',
+  plus:'M12 5v14M5 12h14'
+ };
+ return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.8"><path d="'+paths[kind]+'"/></svg>';
+};
+function paymentRow(id,name,active){
+ const icon=id==='pix'||id==='cash'?id:id.startsWith('card-')?'card':id.startsWith('custom-')?'wallet':'voucher';
+ return '<div class="paymentRow" data-method="'+esc(id)+'">'+
+   '<span class="methodIcon '+icon+'">'+paymentIcon(icon)+'</span>'+
+   '<strong class="methodName">'+esc(name)+'</strong>'+
+   '<button type="button" class="editMethod" data-action="edit-payment" data-id="'+esc(id)+'" aria-label="Editar '+esc(name)+'">'+paymentIcon('pencil')+'<span>Editar</span></button>'+
+   '<label class="methodSwitch"><input type="checkbox" role="switch" aria-label="Aceitar '+esc(name)+'" '+(active?'checked':'')+'><span aria-hidden="true"></span></label></div>';
+}
+function paymentsPanel(s){
+ const names={...pay,...s.paymentNames};
+ const keys=[...new Set([...s.payments,...Object.keys(names)])];
+ return '<div class="paymentLayout"><section class="panel methodPanel">'+
+  '<div class="methodHeading"><div><h2>Formas de pagamento</h2><p id="methodCount" aria-live="polite">'+s.payments.length+' de '+keys.length+' ativas</p></div>'+
+  btn('add-payment',paymentIcon('plus')+'Adicionar forma','','primary addMethod')+'</div>'+
+  '<div id="paymentList">'+keys.map(k=>paymentRow(k,names[k],s.payments.includes(k))).join('')+'</div>'+
+  '<p class="hint">As opções ativas aparecem no cardápio e no PDV. Salve as configurações para aplicar as alterações.</p></section>'+
+  '<section class="panel pixConfig"><h2><span class="methodIcon pix">'+paymentIcon('pix')+'</span> Dados do Pix</h2>'+
+  '<p class="hint">O cliente recebe a chave depois de confirmar o pedido com Pix.</p>'+
+  field('Chave Pix da empresa','pixKey',s.pixKey,'text','maxlength="150"')+
+  field('Titular da chave','pixName',s.pixName,'text','maxlength="120"')+
+  '<p class="pixReminder">Confira o valor na conta da pizzaria antes de marcar o pedido como pago.</p></section></div>';
+}
+function paymentDraft(){
+ const paymentNames={},payments=[];
+ for(const row of $$('#paymentList .paymentRow')){
+  const id=row.dataset.method;
+  paymentNames[id]=row.querySelector('.methodName').textContent;
+  if(row.querySelector('input').checked)payments.push(id);
+ }
+ return {paymentNames,payments};
+}
+function showPaymentCount(){
+ const draft=paymentDraft();
+ $('#paymentPending').hidden=false;
+ $('#methodCount').textContent=draft.payments.length+' de '+Object.keys(draft.paymentNames).length+' ativas';
+}
+function paymentEditor(id=''){
+ const {paymentNames,payments}=paymentDraft();
+ const tip=id==='pix'?'A chave e o titular do Pix continuam os mesmos.':id==='cash'?'Esta opção continua oferecendo troco ao cliente.':'O pagamento será recebido presencialmente e confirmado pela equipe.';
+ openModal(id?'Editar forma de pagamento':'Adicionar forma de pagamento',
+  '<form id="paymentForm" data-id="'+esc(id)+'">'+
+  field('Nome exibido no cardápio e no PDV','methodName',paymentNames[id]||'','text','required maxlength="50" autofocus placeholder="Ex. Vale-refeição"')+
+  '<p class="error" id="methodError" role="alert"></p>'+
+  checkbox('Ativar esta forma de pagamento','enabled',!id||payments.includes(id))+
+  '<p class="hint">'+tip+' Os pedidos anteriores mantêm o nome original.</p>'+
+  '<div class="formFooter">'+btn('cancel-payment','Cancelar')+'<button type="submit" class="primary">'+(id?'Aplicar alteração':'Adicionar')+'</button></div></form>');
+ $('#paymentForm input').focus();
+}
+function applyPaymentEdit(form,data){
+ const id=form.dataset.id;
+ const name=data.methodName.trim().replace(/\s+/g,' ');
+ const normalize=v=>v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ const invalid=!/[\p{L}\p{N}]/u.test(name)||/[<>\u0000-\u001f\u007f-\u009f]/.test(name);
+ const duplicate=Object.entries(paymentDraft().paymentNames).some(([k,label])=>k!==id&&normalize(label)===normalize(name));
+ if(invalid||duplicate){
+  $('#methodError').textContent=invalid?'Informe um nome válido.':'Já existe uma forma de pagamento com esse nome.';
+  form.elements.methodName.focus();
+  return;
+ }
+ const key=id||'custom-'+crypto.randomUUID();
+ const html=paymentRow(key,name,form.elements.enabled.checked);
+ if(id)$('#paymentList [data-method="'+id+'"]').outerHTML=html;
+ else $('#paymentList').insertAdjacentHTML('beforeend',html);
+ showPaymentCount();
+ dlg.close();
+ $('#paymentList [data-method="'+key+'"] .editMethod').focus();
+
+}
+document.addEventListener('change',e=>{
+ if(e.target.matches('#paymentList input'))showPaymentCount();
+});
 let settingsTab='store';
 function settingsView(){
  const s=shop;
@@ -89,12 +172,7 @@ function settingsView(){
    field('E-mail','email',s.email,'email','maxlength="254" placeholder="contato@exemplo.com.br"')+
    '</div><div class="contactVisibility">'+checkbox('Exibir e-mail e telefone fixo no cardápio','showContacts',s.showContacts)+
    '<p class="hint">Os dois campos são opcionais. O WhatsApp continua disponível para os clientes.</p></div>')],
-  ['payments','Pagamentos',panel('Formas de pagamento',
-    '<p class="hint">Marque as opções aceitas pela loja. A seleção vale para o cardápio e o PDV.</p>'+
-    '<div class="paymentChoices">'+Object.entries(pay).map(([k,n])=>checkbox(n,k,s.payments.includes(k))).join('')+'</div>'+
-    '<p class="hint">Cartões e vales são recebidos presencialmente. Confira o pagamento antes de confirmar o recebimento.</p>'+
-    '<div class="formGrid pixConfig">'+field('Chave Pix da empresa','pixKey',s.pixKey,'text','maxlength="150"')+
-    field('Titular da chave','pixName',s.pixName,'text','maxlength="120"')+'</div>')],
+  ['payments','Pagamentos',paymentsPanel(s)],
   ['hours','Horários',panel('Horários automáticos',scheduleFields(s))],
   ['zones','Entrega',panel('Regiões de entrega','<p class="hint">Cadastre os bairros efetivamente atendidos e respectivos valores. Somente bairros cadastrados poderão fazer pedidos de entrega.</p><div id="zones">'+s.zones.map(zoneRow).join('')+'</div>'+btn('add-zone','Adicionar bairro'))],
   ['privacy','Privacidade',panel('Privacidade',area('Aviso de privacidade publicado no cardápio','privacy',s.privacy,'maxlength="2000"')+'<p class="hint">Informe o responsável pelos dados, finalidade, contato para solicitações e política de retenção. Revise com o responsável legal da pizzaria.</p>')]
@@ -103,7 +181,7 @@ function settingsView(){
  const panels=sections.map(([id,,html])=>'<div role="tabpanel" aria-labelledby="tab-'+id+'" data-section="'+id+'" id="section-'+id+'"'+(id===settingsTab?'':' hidden')+'>'+html+'</div>').join('');
  return heading('Configuração da loja','Salve para aplicar as alterações de todas as abas.')+
    '<form id="settingsForm"><div class="settingsTabs" role="tablist" aria-label="Configurações da loja">'+tabs+'</div>'+panels+
-   '<div class="formFooter"><button type="submit" class="primary">Salvar configurações</button></div></form>';
+   '<div class="formFooter"><span id="paymentPending" hidden role="status">Alterações pendentes</span><button type="submit" class="primary">Salvar configurações</button></div></form>';
 }
 function selectSettingsTab(id){
  settingsTab=id;
@@ -149,7 +227,8 @@ async function submit(e){
   await mutate(()=>api('catalog',req));break}
  case 'ledgerForm':await mutate(()=>api('ledger',{kind:b.kind,amount:cents(b.amount),label:b.label,method:b.method}));break;
  case 'couponForm':await mutate(()=>api('coupons',{code:b.code,kind:b.kind,value:b.kind==='fixed'?cents(b.value):Number(b.value),minimum:cents(b.minimum),max_uses:Number(b.max_uses),active:is('active'),expires:b.expires}));break;
- case 'settingsForm':{let zones=$$('#zones .zone').map(z=>({name:z.querySelector('[name=zoneName]').value,fee:cents(z.querySelector('[name=zoneFee]').value)}));await mutate(()=>api('settings',{...b,zones,showContacts:is('showContacts'),scheduleEnabled:is('scheduleEnabled'),schedule:Array.from({length:7},(_,i)=>({enabled:is('day'+i),open:b['open'+i],close:b['close'+i]})),acceptingOrders:is('acceptingOrders'),delivery:is('delivery'),pickup:is('pickup'),minimum:cents(b.minimum),payments:Object.keys(pay).filter(is)}));break}
+ case 'paymentForm':applyPaymentEdit(f,b);break;
+ case 'settingsForm':{let zones=$$('#zones .zone').map(z=>({name:z.querySelector('[name=zoneName]').value,fee:cents(z.querySelector('[name=zoneFee]').value)}));await mutate(()=>api('settings',{...b,zones,showContacts:is('showContacts'),scheduleEnabled:is('scheduleEnabled'),schedule:Array.from({length:7},(_,i)=>({enabled:is('day'+i),open:b['open'+i],close:b['close'+i]})),acceptingOrders:is('acceptingOrders'),delivery:is('delivery'),pickup:is('pickup'),minimum:cents(b.minimum),...paymentDraft()}));break}
  case 'noteForm':await mutate(()=>api('orders/'+f.dataset.id,{action:'note',note:b.note}));break;
  case 'passwordForm':if(b.next!==b.confirm)throw Error('As senhas não coincidem.');await mutate(()=>api('password',{old:b.old,next:b.next}));break;
  }
@@ -173,6 +252,9 @@ document.addEventListener('click',async e=>{
  case 'delete-item':case 'delete-flavor':case 'delete-border':{const [action,kind]=a.split('-');b.disabled=true;try{await catalogAvailability(action,kind,Number(id))}finally{b.disabled=false}break;}
 
  case 'new-ledger':ledgerModal();break;case 'new-coupon':couponModal();break;case 'edit-coupon':couponModal(id);break;
+ case 'add-payment':paymentEditor();break;
+ case 'edit-payment':paymentEditor(id);break;
+ case 'cancel-payment':dlg.close();break;
  case 'settings-tab':selectSettingsTab(id);break;
  case 'add-zone':$('#zones').insertAdjacentHTML('beforeend',zoneRow());break;case 'remove-zone':b.closest('.zone').remove();break;
  }}catch(err){toast(err.message,true)}

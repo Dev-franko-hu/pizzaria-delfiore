@@ -8,6 +8,7 @@ import {join} from 'node:path';
 import {once} from 'node:events';
 import vm from 'node:vm';
 import {openHours} from './open-hours.mjs';
+import {receiptText} from '../server/printing.mjs';
 
 const methods=['pix','card-credit','card-debit','cash','alelo','ticket','voucher'];
 test('Contato opcional, pagamentos na loja e no PDV',async t=>{
@@ -48,6 +49,54 @@ test('Contato opcional, pagamentos na loja e no PDV',async t=>{
   const order=await call('orders',{...body,expectedTotal:q.total,requestId:randomUUID()},201);
   assert.equal(order.paid,false);assert.equal(order.payment,payment);assert.ok(order.paymentLabel);
   if(['alelo','ticket','voucher'].includes(payment))assert.equal(order.paymentLabel.toLowerCase(),payment);
+ });
+ await t.test('Cadastro, renomeação e desativação sem alterar vendas anteriores',async()=>{
+  const id='custom-'+randomUUID(),name='Vale & Refeição';
+  const paymentNames={...initial.paymentNames,[id]:name,cash:'Dinheiro em espécie',pix:'Pix da loja'};
+  const data={...config,payments:[...methods,id],paymentNames};
+  await call('admin/settings',data);
+  const admin=await call('admin/settings'),menu=(await call('menu')).settings;
+  assert.deepEqual(admin.paymentNames,paymentNames);
+  assert.equal(menu.paymentNames[id],name);assert.equal(admin.pixKey,config.pixKey);
+  assert.equal(menu.paymentNames.cash,'Dinheiro em espécie');assert.ok(!('pixKey' in menu));
+  const body={cart,method:'Retirada',name:'Cliente Teste',phone:'11999990000',payment:id,expectedPaymentName:name};
+  const q=await call('quote',body);
+  const sale=await call('orders',{...body,paymentLabel:'Nome ignorado',expectedTotal:q.total,requestId:randomUUID()},201);
+  const pdv=await call('admin/pdv/orders',{cart,origin:'Balcão',method:'Balcão',payment:id,paymentConfirmed:true,expectedTotal:q.total,requestId:randomUUID()},201);
+  assert.equal(pdv.paymentLabel,name);assert.equal(pdv.paid,true);
+  assert.equal(sale.paymentLabel,name);assert.equal(sale.paid,false);
+  const renamed={...data,paymentNames:{...paymentNames,[id]:'Vale empresa'}};
+  await call('admin/settings',renamed);
+  await call('quote',body,409);
+  const newQuote=await call('quote',{...body,expectedPaymentName:'Vale empresa'});
+  assert.equal(newQuote.paymentLabel,'Vale empresa');
+  const disabled={...renamed,payments:methods};
+  await call('admin/settings',disabled);
+  assert.equal((await call('admin/settings')).paymentNames[id],'Vale empresa');
+  assert.ok(!Object.hasOwn((await call('menu')).settings.paymentNames,id));
+  await call('quote',body,400);
+  await call('admin/pdv/quote',{cart,origin:'Balcão',method:'Balcão',payment:id},400);
+  const tracked=await call('track',{token:sale.token});
+  assert.equal(tracked.paymentLabel,name);
+  const collected=await call('admin/orders/'+sale.id,{action:'payment',confirmed:true});
+  assert.equal(collected.paymentLabel,name);
+  const print=receiptText({kind:'order'},{...collected,payload:JSON.stringify(collected)});
+  assert.ok(print.includes('Pagamento: '+name));
+  const history=await call('admin/overview');
+  for(const order of [sale,pdv])assert.equal(history.ledger.find(l=>l.order_id===order.id).method,name);
+  await call('admin/settings',renamed);
+  assert.equal((await call('menu')).settings.paymentNames[id],'Vale empresa');
+  const pix=await call('orders',{...body,payment:'pix',expectedPaymentName:'Pix da loja',expectedTotal:q.total,requestId:randomUUID()},201);
+  assert.equal(pix.pixKey,config.pixKey);assert.equal(pix.paymentLabel,'Pix da loja');
+  const cash=await call('quote',{...body,payment:'cash',expectedPaymentName:'Dinheiro em espécie',change:q.total+1000});
+  assert.equal(cash.change,q.total+1000);
+ });
+ await t.test('Impede códigos desconhecidos, duplicatas e nomes inválidos',async()=>{
+  const id='custom-'+randomUUID();
+  for(const paymentNames of [null,[],{constructor:'Teste'},{[id]:'  '},{[id]:'TíckEt'},{[id]:'x'.repeat(51)},{[id]:'<texto>'},{[id]:'a\nb'}]){
+   await call('admin/settings',{...config,paymentNames},400);
+  }
+  await call('admin/settings',{...config,payments:[id]},400);
  });
  await call('admin/settings',{...config,payments:['cash'],email:'',landline:''});
  await call('quote',{cart,method:'Retirada',name:'Cliente Teste',phone:'11999990000',payment:'voucher'},400);
