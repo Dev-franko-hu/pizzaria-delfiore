@@ -89,3 +89,16 @@ aside{overflow-y:auto;overscroll-behavior:contain} #navigation{flex-shrink:0}
  .settingsTabs button{padding:8px 1px;font-size:clamp(11px,3.25vw,14px)}
  #settingsForm .formFooter button{width:100%}
 }
+.queueList{container-type:inline-size;display:grid;gap:10px}
+.queueItem{display:grid;grid-template-columns:1.2fr 1fr 1fr;align-items:center;gap:12px;border:1px solid var(--border);border-left:4px solid var(--wine);padding:15px;border-radius:13px;background:white;overflow-wrap:anywhere}
+.queueItem[data-stage=waiting]{border-left-color:#edb225}
+.queueItem[data-stage=preparing],.queueItem[data-stage=accepted]{border-left-color:#406bb3}
+.queueItem[data-stage=completed],.queueItem[data-stage=ready]{border-left-color:#238555}
+.queueItem[data-stage=canceled]{border-left-color:#b9afb3;background:#fcfbfc}
+.queueItem small{display:block;color:#655e65;margin-top:5px;font-size:.86rem}
+.queueButtons{display:flex;flex-wrap:wrap;gap:7px;grid-column:1/-1}
+.queueButtons button.small{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:39px;padding:8px 11px;font-size:.9rem}
+.queueButtons .queuePay{color:#12613c;background:#e9f8ef;border-color:#b0dfc3}
+.queueButtons .queueStop{color:#a62339;background:#fff6f6;border-color:#f5d4dc}
+@container (min-width:1100px){.queueItem{grid-template-columns:1.2fr 1fr 1fr 2.45fr}.queueButtons{grid-column:auto;justify-content:flex-end}}
+@container (max-width:570px){.queueItem{grid-template-columns:1fr 1fr;padding:12px;gap:10px}.queueItem>div:first-child{grid-column:1/-1}.queueButtons button.small{flex:1 1 auto;min-height:44px}}
