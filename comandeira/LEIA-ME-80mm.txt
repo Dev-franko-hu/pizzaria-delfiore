@@ -1,0 +1,20 @@
+DELFIORE | Elgin i9 USB | 80 mm
+
+1. Extraia o ZIP em uma pasta nova. Aguarde a fila terminar e feche o conector antigo.
+2. Abra INSTALAR-WIN7.bat com o mesmo usuário do Windows. Se já estiver instalado,
+   responda N quando perguntar se quer alterar a configuração. A chave e a
+   impressora serão preservadas. Não gere outra chave para atualizar.
+3. Abra o atalho Delfiore Comandeira. Na Gerência, em Comandas, envie um teste.
+   Confira se as duas extremidades saem completas e se o corte ocorre após o texto.
+4. Para testar pelo navegador, abra TESTE-MANUAL.html e clique em Imprimir teste.
+   Não precisa entrar no painel nem registrar uma venda. Selecione a Elgin i9,
+   bobina de 80 mm, escala 100%, margens mínimas ou nenhuma e desative
+   cabeçalhos e rodapés. Confira a prévia antes de imprimir.
+
+Se sobrar papel, verifique em Preferências de impressão se o driver está em modo
+bobina contínua/recibo e se há avanço adicional no fim do documento. Os nomes
+variam com o driver. Um formato fixo como A4 pode ignorar o comprimento calculado.
+Não reenvie pedidos reais sem conferir a fila e o papel.
+
+O site atualizado calcula um único modelo para o navegador e o conector Windows.
+A saída ESC/POS de rede e os conectores antigos permanecem em texto simples.

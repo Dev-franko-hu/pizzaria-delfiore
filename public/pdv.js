@@ -66,9 +66,44 @@ function pdvConfigure(p){
  if(pizza){const form=$('#pdvItem');const sync=()=>{const s=form.elements.size.value,half=['grande','broto'].includes(s),border=half&&!(p.type==='d'&&s==='grande');form.elements.flavor2.disabled=!half;if(!half)form.elements.flavor2.value='';form.elements.border.disabled=!border;if(!border)form.elements.border.value='0'};form.elements.size.addEventListener('change',sync);sync()}
 }
 function pdvRequest(){const {paymentConfirmed,...d}=pdvDraft;return {...d,expectedPaymentName:shop?.paymentNames?.[d.payment],change:d.change===''?0:cents(d.change),cart:pdvCart.map(({title,detail,unit,adultOnly,...l})=>l)}}
+function ticketMarkup(layout){
+ const lines=layout.rows.map(r=>{
+  const y=r.height/2;
+  const path=r.rule?'<path d="M0 '+y+' H198" stroke="black" stroke-width=".65" stroke-dasharray="3 1.7"/>':
+    r.dots?'<path d="M'+r.dots[0]+' '+(r.height-3)+' H'+r.dots[1]+'" stroke="black" stroke-width=".6" stroke-dasharray=".7 2"/>':'';
+  const cells=r.cells.map(c=>'<text x="'+c.x+'" y="'+(y+c.size*.35)+'" font-size="'+c.size+'" text-anchor="'+(c.right?'end':'start')+'">'+esc(c.text)+'</text>').join('');
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 198 '+r.height+'" style="display:block;width:100%;height:auto;break-inside:avoid;font-family:Arial,sans-serif;font-weight:400;color:black;fill:black">'+path+cells+'</svg>';
+ });
+ return '<div class="pdvReceipt" style="width:198pt;max-width:100%;margin:auto;background:white">'+lines.join('')+'</div>';
+}
 function pdvReceipt(o){
  if(o.awaitingPayment||o.status==='canceled'||(o.payment==='pix'&&!o.paid)){toast('Comanda bloqueada para este pedido.',true);return}
- openModal('Comanda '+o.id,'<div class="pdvReceipt"><h2>'+esc(shop?.name||'Pizzaria Delfiore')+'</h2><p><b>'+esc(o.id)+' · '+esc(o.origin||'Site')+'</b><br>'+date(o.created)+'<br>'+esc(o.method)+(o.table?' · Mesa '+esc(o.table):'')+'</p><p><b>'+esc(status[o.status]||o.statusLabel||'')+'</b></p><hr><p>'+esc(o.customer.name)+'<br>'+esc(o.customer.phone)+'</p>'+(o.address?'<p>'+esc([o.address.street,o.address.number,o.address.district,o.address.city,o.address.extra,o.address.cep,o.address.reference].filter(Boolean).join(' · '))+'</p>':'')+o.lines.map(l=>'<div class="lineItem"><div><b>'+l.qty+' × '+esc(l.name)+'</b><p>'+esc([l.detail,l.note].filter(Boolean).join(' · '))+'</p></div><b>'+money(l.total)+'</b></div>').join('')+(o.orderNote?'<p>Obs.: '+esc(o.orderNote)+'</p>':'')+'<div class="totalLine"><span>Subtotal</span><b>'+money(o.subtotal)+'</b></div><div class="totalLine"><span>Entrega</span><b>'+money(o.fee)+'</b></div>'+ (o.discount?'<div class="totalLine"><span>Desconto</span><b>'+money(o.discount)+'</b></div>':'')+'<div class="totalLine total"><span>Total</span><b>'+money(o.total)+'</b></div><p>'+esc(o.paymentLabel||pay[o.payment])+' · '+(o.status==='canceled'?'CANCELADO — NÃO PREPARAR':o.paid?'Recebido':'A receber')+(o.change?' · Troco para '+money(o.change):'')+'</p></div><div class="formFooter">'+btn('print-order','Imprimir comanda',o.id,'primary')+(o.status!=='canceled'?btn('print-queue-order','Enviar à comandeira',o.id):'')+'</div>');
+ const layout=globalThis.delfioreReceipt(o,shop?.name);
+ openModal('Comanda '+o.id,ticketMarkup(layout)+'<div class="formFooter">'+btn('print-order','Imprimir comanda',o.id,'primary')+btn('print-queue-order','Enviar à comandeira',o.id)+'</div>');
+}
+// Print only the ticket, never the modal backdrop, dashboard or scrollable viewport.
+function printTicket(){
+ const ticket=document.querySelector('#modalContent .pdvReceipt');
+ if(!ticket)throw Error('Abra a comanda antes de imprimir.');
+ const frame=document.createElement('iframe');
+ frame.title='Impressão Delfiore';
+ frame.style.cssText='position:fixed;left:-200vw;top:0;width:80mm;height:1px;border:0';
+ document.body.appendChild(frame);
+ try{
+  const w=frame.contentWindow,d=w.document,copy=ticket.cloneNode(true);
+  const style=d.createElement('style');
+  style.textContent='html,body{margin:0;padding:0;min-height:0}body{width:80mm}';
+  d.head.appendChild(style);d.body.appendChild(copy);
+  const height=copy.getBoundingClientRect().height*25.4/96;
+  if(!height)throw Error('Não foi possível medir a comanda.');
+  // 3 mm feed on each end. Extremely long orders flow between equal-length sheets.
+  const pages=Math.max(1,Math.ceil(height/850));
+  const mm=Math.ceil(height/pages)+(pages>1?14:7);
+  style.textContent+='@page{size:80mm '+mm+'mm;margin:3mm 0} @media print{body{width:auto}svg{page-break-inside:avoid}}';
+  w.onafterprint=()=>setTimeout(()=>frame.remove(),100);
+  w.focus();w.print();
+  setTimeout(()=>frame.remove(),300000);
+ }catch(e){frame.remove();throw e}
 }
 const pdvCanonical=v=>Array.isArray(v)?v.map(pdvCanonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().filter(k=>v[k]!==undefined).map(k=>[k,pdvCanonical(v[k])])):v;
 const pdvPendingKey='delfiore-pdv-pending';

@@ -1,3 +1,4 @@
+import "../public/receipt.js";
 /* Durable single-worker print queue using the existing private config table.
    No database migration and no dependency on the Supabase SSL settings.
    Delivery is leased; uncertainty never triggers automatic duplicate printing. */
@@ -176,7 +177,12 @@ export async function claimPrint(authorization,b){
    const store=await read('settings');
    j.status='processing';j.attempts++;j.lease=randomBytes(32).toString('hex');j.leaseUntil=Date.now()+leaseMs;j.updated=now();j.error='';
    await write(jobKey(id),j);await erase(key);await write(activeKey,id);
-   return {job:{id:j.id,kind:j.kind,orderId:j.orderId,lease:j.lease,leaseUntil:j.leaseUntil,text:receiptText(j,row,store?.name)}};
+   const text=receiptText(j,row,store?.name);
+   const order=row&&j.kind!=='cancel'
+    ? {...JSON.parse(row.payload),id:row.id,created:row.created,paid:!!row.paid,total:row.total,payment:row.payment}
+    : {id:row?.id,created:j.created};
+   const layout=globalThis.delfioreReceipt(order,store?.name,j.kind,j.attempts>1);
+   return {job:{id:j.id,kind:j.kind,orderId:j.orderId,lease:j.lease,leaseUntil:j.leaseUntil,text,layout}};
   }
   return {job:null};
  });

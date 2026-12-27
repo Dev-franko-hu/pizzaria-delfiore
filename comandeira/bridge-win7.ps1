@@ -55,7 +55,12 @@ function Send-Receipt($job) {
     return 'simulated'
   }
   # The temporary file is unique, inside the user's profile, and removed in finally.
-  $file = Join-Path $env:LOCALAPPDATA ('Delfiore-' + [guid]::NewGuid().ToString('N') + '.txt')
+  $extension = '.txt'
+  if ($job.layout.version -eq 1) {
+    $receipt = ConvertTo-Json -InputObject $job.layout -Depth 8 -Compress
+    $extension = '.json'
+  }
+  $file = Join-Path $env:LOCALAPPDATA ('Delfiore-' + [guid]::NewGuid().ToString('N') + $extension)
   try {
     [IO.File]::WriteAllText($file,$receipt,[Text.Encoding]::UTF8)
     $scriptPath = Join-Path $PSScriptRoot 'print-windows.ps1'

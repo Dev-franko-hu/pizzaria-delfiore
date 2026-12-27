@@ -42,10 +42,10 @@ async function networkPrint(c,text){
   sock.once('error',settle);sock.once('connect',()=>sock.end(bytes,()=>settle()));
  });
 }
-async function windowsPrint(c,text){
- const folder=await mkdtemp(path.join(tmpdir(),'delfiore-print-')),file=path.join(folder,'comanda.txt');
+async function windowsPrint(c,text,layout){
+ const folder=await mkdtemp(path.join(tmpdir(),'delfiore-print-')),file=path.join(folder,layout?.version===1?'comanda.json':'comanda.txt');
  try{
-  await writeFile(file,'\ufeff'+wrapText(text,c.columns),'utf8');
+  await writeFile(file,'\ufeff'+(layout?.version===1?JSON.stringify(layout):wrapText(text,c.columns)),'utf8');
   await exec('powershell.exe',['-NoProfile','-NonInteractive','-File',path.join(here,'print-windows.ps1'),'-PrinterName',c.printerName,'-ReceiptPath',file,'-Columns',String(c.columns)],{timeout:55000,windowsHide:true});
  }finally{await rm(folder,{recursive:true,force:true})}
 }
@@ -56,7 +56,7 @@ export async function sendToDevice(c,j){
   await mkdir(c.previewDirectory,{recursive:true});
   await writeFile(path.join(c.previewDirectory,j.id+'.txt'),wrapText(j.text,c.columns),'utf8');return 'simulated';
  }
- if(c.mode==='windows')await windowsPrint(c,j.text);
+ if(c.mode==='windows')await windowsPrint(c,j.text,j.layout);
  else if(c.mode==='network')await networkPrint(c,j.text);
  else throw Error('Modo desconhecido.');
  return 'sent';

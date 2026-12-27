@@ -82,6 +82,7 @@ test('Comandas: fila persistente, autenticação isolada, teste, impressão simu
   await t.test('claims exclusivos, confirmação repetida e textos sem segredos',async()=>{
    const results=await Promise.all([claim(),claim()]);const j=results.find(r=>r.job).job;
    assert.equal(results.filter(r=>r.job).length,1);assert.equal(j.orderId,order.id);
+   assert.equal(j.layout.version,1);assert.equal(j.layout.width,198);assert.match(JSON.stringify(j.layout),/SEM CEBOLA/);assert.ok(!JSON.stringify(j.layout).includes(token));
    assert.match(j.text,/Sem cebola/);assert.doesNotMatch(j.text,/\x1b|token|pixKey/);assert.match(j.text,/TOTAL:/);assert.match(j.text,/PAGAMENTO CONFIRMADO/);
    await call('/api/print/ack',{id:j.id,lease:'wrong',status:'sent'},{auth:true,status:409});
    await call('/api/admin/printing',{action:'rotate'},{admin:true,status:409});await ack(j);await ack(j);

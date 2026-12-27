@@ -398,7 +398,7 @@ document.addEventListener('click',async e=>{
   await mutate(()=>api('orders/'+id,{action:'status',status:'canceled',refundConfirmed,refundPending:!refundConfirmed}));break
  }
  case 'print-receipt':{const o=await individual(id);if(o)pdvReceipt(o);break;}
- case 'print-order':{document.body.classList.add('printOrder');window.print();document.body.classList.remove('printOrder');break}
+ case 'print-order':{printTicket();break}
  case 'import-new-menu':if(confirm('Importar os 133 itens das fotos e manter as bebidas e o cone de chocolate da atualização? O sistema salva uma cópia privada do cardápio anterior. Pedidos, clientes e financeiro serão preservados. Carrinhos antigos ficarão inválidos.')){b.disabled=true;try{await mutate(()=>api('catalog',{action:'import-new-menu',confirmed:true}));}finally{b.disabled=false}}break;
  case 'catalog-tab':catTab=id;catQuery='';render();break;case 'new-catalog':catalogModal(catTab==='items'?'item':catTab==='borders'?'border':'flavor');break;
  case 'edit-item':catalogModal('item',Number(id));break;case 'edit-flavor':catalogModal('flavor',Number(id));break;case 'edit-border':catalogModal('border',Number(id));break;
