@@ -97,7 +97,11 @@ const settingsSeed={name:'Pizzaria Eskala',acceptingOrders:false,delivery:true,p
 async function provisionTeam(){
  const encoded=process.env.DELFIORE_INITIAL_ACCESS;
  if(!encoded||await read('teamProvisioned'))return;
- const {owner,attendant,login}=JSON.parse(Buffer.from(encoded,'base64').toString('utf8'));
+ const value=encoded.trim().replace(/^DELFIORE_INITIAL_ACCESS\s*=\s*/,'').replace(/\s/g,'');
+ let parsed;
+ try{parsed=JSON.parse(Buffer.from(value,'base64').toString('utf8'))}
+ catch{throw cfgError('Confira o valor de DELFIORE_INITIAL_ACCESS.')}
+ const {owner,attendant,login}=parsed||{};
  for(const item of [owner,attendant]){
   if(!/^[a-f0-9]{32}$/.test(item?.salt)||!/^[a-f0-9]{128}$/.test(item?.hash))throw cfgError('Credencial inicial inválida.');
  }

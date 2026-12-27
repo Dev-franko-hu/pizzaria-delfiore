@@ -482,7 +482,15 @@ async function serve(req,res){
       if(route==='health')p='/health';else if(route.startsWith('media/'))p='/'+route;else if(route.startsWith('api/'))p='/'+route;
     }
     if(m!=='GET'&&m!=='HEAD')checkOrigin(req);
-    if(p.startsWith('/api/')||p==='/health'||p.startsWith('/media/')){await ensureInitialized();await ensureBrand();await ensureOfficialHours();await ensureMenuExtras()}
+    if(p.startsWith('/api/')||p==='/health'||p.startsWith('/media/')){
+      for(const [stage,initialize] of [['database',ensureInitialized],['brand',ensureBrand],['hours',ensureOfficialHours],['menu',ensureMenuExtras]]){
+        try{await initialize()}catch(error){
+          if(p!=='/health')throw error;
+          const code=/^[A-Z0-9_]{3,40}$/.test(error.code||'')?error.code:'INIT';
+          return json(res,503,{ok:false,stage,code,error:error.status===503?error.message:'Falha de inicialização.'});
+        }
+      }
+    }
     if(p==='/health'&&m==='GET'){await get('SELECT 1');return json(res,200,{ok:true})}
     if(p==='/api/menu'&&m==='GET')return json(res,200,{catalog:await publicCatalog(),settings:await publicSettings()});
     if(p==='/api/quote'&&m==='POST'){await limit('quote:'+clientKey(req),300,60000);const q=await orderQuote(await body(req));delete q.customer;delete q.address;return json(res,200,q)}
