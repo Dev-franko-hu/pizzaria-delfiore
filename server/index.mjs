@@ -1,3 +1,4 @@
+import {actor} from './database.mjs';
 import http from 'node:http';
 import {ordersInPeriod,orderMoney,recordRefund,cashReport,settle} from './finance.mjs';
 import {configurePix,pixBlocked,pixReady,pixCode,withPixImage} from './pix.mjs';
@@ -217,10 +218,14 @@ async function makeOrder(body,staff=false){
     await event(staff?'pedido PDV criado':'pedido criado',id);return {...orderOut(await get('SELECT * FROM orders WHERE id=?',id),staff),token};
   });
 }
-async function alterOrder(id,body){
+async function alterOrder(id,body,manager){
   return tx(async()=>{
     const row=await get('SELECT * FROM orders WHERE id=?',id);check(row,'Pedido não encontrado.',404);
     const p=JSON.parse(row.payload),timestamp=now();let status=row.status,paid=row.paid;
+    if(!manager){
+      check(!['completed','canceled'].includes(status)&&['status','payment','note'].includes(body.action),'Operação restrita.',403);
+      check(body.status!=='canceled','Somente a Gerência pode recusar ou cancelar pedidos.',403);
+    }
     if(body.action==='status'){
       const target=body.status, next={new:['accepted','canceled'],accepted:['preparing','canceled'],preparing:['ready','canceled'],ready:p.method==='Entrega'?['out','canceled']:['completed','canceled'],out:['completed','canceled'],completed:[],canceled:[]};
       check(!pixBlocked(row)||target==='canceled','Confirme o Pix antes de liberar o pedido.',409);
@@ -259,7 +264,7 @@ async function alterOrder(id,body){
     if(body.action==='payment'&&row.payment==='pix')await enqueueOrderPrint(id);
     if(body.action==='status'&&status==='accepted')await enqueueOrderPrint(id,'accepted');
     if(body.action==='status'&&status==='canceled')await enqueueCancellation(id);
-    await event('pedido '+body.action,id);
+    await event('pedido '+body.action,id+' · '+status);
     const updated=await get('SELECT * FROM orders WHERE id=?',id);
     if(updated.status==='canceled'){
       const money=await orderMoney(updated);updated.collected=money.collected;updated.returned=money.refunded;
@@ -285,7 +290,7 @@ async function updateSettings(b){
   if(b.scheduleEnabled!==undefined){n.scheduleEnabled=flag(b.scheduleEnabled);check(Array.isArray(b.schedule)&&b.schedule.length===7,'Informe os sete dias da semana.');n.schedule=b.schedule.map(d=>{check(d&&typeof d==='object','Dia inválido.');const enabled=flag(d.enabled),open=d.open,close=d.close;check(typeof open==='string'&&typeof close==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(open)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(close)&&(!enabled||open!==close),'Horário inválido.');return {enabled,open,close}});if(n.scheduleEnabled)check(n.schedule.some(d=>d.enabled),'Ative pelo menos um dia.');}
   configurePix(s,n,b);
   if(n.acceptingOrders){check(n.address&&n.phone&&n.hours&&n.privacy,'Preencha endereço, WhatsApp, horário e aviso de privacidade para abrir a loja.');check(n.delivery||n.pickup,'Ative entrega ou retirada.');if(n.delivery)check(n.city&&n.zones.length,'Cadastre a cidade e os bairros de entrega.');check(n.payments.length&&(!n.payments.includes('pix')||(n.pixKey&&n.pixName)),'Configure chave e titular Pix ou desative Pix.')}
-  await write('settings',n);await event('configurações alteradas');return n;
+  await write('settings',n);await event('configurações alteradas', ['address','phone','email','landline','pixKey','pixName','payments','paymentNames','zones','schedule'].filter(k=>JSON.stringify(s[k])!==JSON.stringify(n[k])).join(', '));return n;
  })
 }
 async function imageValue(v){
@@ -403,7 +408,51 @@ function staticFile(res,file){
 }
 const sessionCookie=(token,clear=false)=>'eskala_session='+token+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+(clear?0:43200)+(production?'; Secure':'');
 const cookie=req=>(req.headers.cookie||'').match(/(?:^|;\s*)eskala_session=([0-9a-f]{64})(?:;|$)/)?.[1];
-async function requireAdmin(req){const token=cookie(req);check(token&&await get('SELECT hash FROM sessions WHERE hash=? AND expires>?',hash(token),Date.now()),'Entre no painel para continuar.',401);return token}
+const operational=new Set([
+ 'GET catalog','POST catalog','POST image','GET coupons','POST coupons','GET settings','POST settings',
+ 'GET session','POST logout','GET queue','GET pending','GET printing','POST printing',
+ 'POST pdv/customer','POST pdv/orders','POST pdv/quote','GET pdv/config','GET pdv/menu'
+]);
+async function requireAdmin(req,path,method){
+ const token=cookie(req),route=path.slice('/api/admin/'.length);
+ const allowed=operational.has(method+' '+route)||(method==='POST'&&/^orders\/E[A-F0-9]{10}$/.test(route));
+ const user=token&&await get(`SELECT u.username,u.role,
+ CASE WHEN u.role='manager' OR ?=1 THEN 1 ELSE 0 END AS authorized
+ FROM sessions s JOIN staff_sessions link ON link.hash=s.hash
+ JOIN staff u ON u.username=link.username
+ WHERE s.hash=? AND s.expires>? AND u.active=1`,allowed?1:0,hash(token),Date.now());
+ check(user,'Entre no painel para continuar.',401);
+ check(user.authorized,'Acesso exclusivo da Gerência.',403);
+ actor.getStore().username=await displayName(user.username);
+ return {token,username:user.username,role:user.role};
+}
+async function displayName(username){
+ if(username==='proprietaria')return await read('ownerLogin')||username;
+ return username==='atendente'?'Atendente':username;
+}
+function usernameOf(value){
+ const name=str(value,'Usuário',40,3).toLowerCase();
+ check(/^[a-z0-9._-]+$/.test(name),'Use letras sem acentos, números, ponto, hífen ou sublinhado.');
+ return name;
+}
+async function saveStaff(b,self){
+ const name=usernameOf(b.username);
+ check(name!==self&&name!=='proprietaria'&&name!==(await displayName('proprietaria')).toLowerCase(),'Conta protegida.',403);
+ check(['attendant','manager'].includes(b.role)&&typeof b.active==='boolean','Perfil inválido.');
+ return tx(async()=>{
+  const existing=await get('SELECT credential FROM staff WHERE username=?',name);
+  check(Boolean(existing)===(b.edit===true),'Cadastro alterado ou usuário já existente.',409);
+  const credential=b.password?JSON.stringify(passHash(str(b.password,'Senha',200,12))):existing?.credential;
+  check(credential,'Informe uma senha com pelo menos 12 caracteres.');
+  await run(`INSERT INTO staff(username,credential,role,active) VALUES(?,?,?,?)
+   ON CONFLICT(username) DO UPDATE SET credential=excluded.credential,role=excluded.role,active=excluded.active`,
+   name,credential,b.role,Number(b.active));
+  await run('DELETE FROM sessions WHERE hash IN (SELECT hash FROM staff_sessions WHERE username=?)',name);
+  await event(existing?'conta atualizada':'conta criada',name+' · '+b.role+' · '+(b.active?'ativo':'bloqueado')+(b.password?' · senha definida':''));
+  return {ok:true};
+ });
+}
+
 function clientKey(req){return process.env.VERCEL==='1'?(req.headers['x-vercel-forwarded-for']||req.headers['x-forwarded-for']||'unknown'):(req.socket?.remoteAddress||'local')}
 async function limit(k,max,window){
  const t=Date.now(),bucket=Math.floor(t/window),key=hash(k);
@@ -421,7 +470,8 @@ async function body(req,max=100000){
 }
 function csvCell(v){if(typeof v==='number'&&Number.isFinite(v))return '"'+v.toFixed(2).replace('.',',')+'"';let s=String(v??'');if(/^[\s]*[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'}
 function csv(res,name,header,rows){const payload='\ufeff'+[header,...rows].map(r=>r.map(csvCell).join(';')).join('\r\n');if(Buffer.byteLength(payload)>4000000)return json(res,413,{error:'CSV muito grande. Escolha um período menor.'});res.writeHead(200,{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="'+name+'"','Cache-Control':'no-store'});res.end(payload)}
-export async function handler(req,res){
+export function handler(req,res){return actor.run({},()=>serve(req,res))}
+async function serve(req,res){
   res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=()');
   res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
   try{
@@ -442,13 +492,68 @@ export async function handler(req,res){
     if(p==='/api/print/claim'&&m==='POST'){await limit('print:'+clientKey(req),180,60000);return json(res,200,await claimPrint(req.headers.authorization,await body(req)))}
     if(p==='/api/print/ack'&&m==='POST'){await limit('print:'+clientKey(req),180,60000);return json(res,200,await acknowledgePrint(req.headers.authorization,await body(req)))}
     if(p==='/api/admin/login'&&m==='POST'){
-      await limit('login:'+clientKey(req),10,15*60*1000);const b=await body(req);const input=str(b.password,'Senha',200,1),saved=await read('password');
-      check(timingSafeEqual(Buffer.from(passHash(input,saved.salt).hash,'hex'),Buffer.from(saved.hash,'hex')),'Senha incorreta.',401);
-      const token=randomBytes(32).toString('hex');await run('DELETE FROM sessions WHERE expires<=?',Date.now());await run('INSERT INTO sessions(hash,expires) VALUES(?,?)',hash(token),Date.now()+43200000);res.setHeader('Set-Cookie',sessionCookie(token));await event('login');return json(res,200,{ok:true});
+      await limit('login:'+clientKey(req),10,15*60*1000);const b=await body(req);const input=str(b.password,'Senha',200,1);
+      const requested=str(b.username??'proprietaria','Usuário',40,1).toLowerCase();
+      const ownerLogin=await read('ownerLogin')||'proprietaria';
+      const username=requested===ownerLogin.toLowerCase()?'proprietaria':requested;
+      check(username!=='proprietaria'||requested===ownerLogin.toLowerCase(),'Usuário ou senha incorretos.',401);
+      const token=randomBytes(32).toString('hex');
+      const role=await tx(async()=>{
+        const account=await get('SELECT * FROM staff WHERE username=?',username);
+        const saved=account?.credential?JSON.parse(account.credential):await read('password');
+        check(timingSafeEqual(Buffer.from(passHash(input,saved.salt).hash,'hex'),Buffer.from(saved.hash,'hex'))&&account?.active,'Usuário ou senha incorretos.',401);
+        actor.getStore().username=await displayName(username);
+        await run('DELETE FROM sessions WHERE expires<=?',Date.now());
+        await run('INSERT INTO sessions(hash,expires) VALUES(?,?)',hash(token),Date.now()+43200000);
+        await run('INSERT INTO staff_sessions(hash,username) VALUES(?,?)',hash(token),username);
+        await event('login');
+        return account.role;
+      });
+      res.setHeader('Set-Cookie',sessionCookie(token));return json(res,200,{ok:true,username,role,displayName:actor.getStore().username});
     }
     if(p.startsWith('/api/admin/')){
-      const token=await requireAdmin(req);
-      if(p==='/api/admin/session'&&m==='GET')return json(res,200,{ok:true});
+      const {token,username,role}=await requireAdmin(req,p,m);
+      const manager=role==='manager';
+      if(m==='GET'&&(p.includes('/export/')||p.endsWith('/backup')))await event('download solicitado',p.slice(11));
+      if(p==='/api/admin/session'&&m==='GET')return json(res,200,{ok:true,username,role,displayName:actor.getStore().username});
+      if(p==='/api/admin/management'&&m==='GET'){
+        const [from,to]=dateRange(u);
+        const report=await tx(async()=>{
+          const {ledger,sums}=await cashReport(from,to);
+          const methods=new Map();
+          for(const l of ledger)if(l.netSale)methods.set(l.method,(methods.get(l.method)||0)+l.netSale);
+          const {canceled}=await get("SELECT COUNT(*) canceled FROM orders WHERE status='canceled' AND "+localDateSQL+" BETWEEN ? AND ?",from,to);
+          const {pending}=await get("SELECT COUNT(*) pending FROM orders WHERE status NOT IN ('completed','canceled')");
+          const audit=await all('SELECT * FROM audit WHERE '+localDateSQL+' BETWEEN ? AND ? ORDER BY id DESC LIMIT 100',from,to);
+          return {sums,methods:[...methods],audit,canceled,pending};
+        });
+        return json(res,200,report);
+      }
+      if(p==='/api/admin/staff'&&m==='GET'){
+        const users=await all('SELECT username,role,active FROM staff ORDER BY username');
+        for(const user of users)user.displayName=await displayName(user.username);
+        return json(res,200,users);
+      }
+      if(p==='/api/admin/staff'&&m==='POST')return json(res,200,await saveStaff(await body(req),username));
+      if(p==='/api/admin/pdv/config'&&m==='GET')return json(res,200,{...await publicSettings(),pixKey:(await settings()).pixKey});
+      if(p==='/api/admin/pdv/menu'&&m==='GET')return json(res,200,await publicCatalog());
+      if(p==='/api/admin/queue'&&m==='GET'){
+        const rows=await all("SELECT id,status,payment,paid,created,total,payload FROM orders WHERE status NOT IN ('completed','canceled') ORDER BY created DESC");
+        return json(res,200,rows.map(r=>{
+          const o=orderOut(r,true);
+          return {chargeable:o.total>0,id:o.id,status:o.status,payment:o.payment,paid:o.paid,created:o.created,customer:o.customer,origin:o.origin,method:o.method,awaitingPayment:o.awaitingPayment,paymentLabel:o.paymentLabel};
+        }));
+      }
+      if(/^\/api\/admin\/orders\/E[A-F0-9]{10}$/.test(p)&&m==='POST'){
+        const id=p.split('/').at(-1),b=await body(req);
+        if(b.action==='detail'){
+          const row=await get("SELECT * FROM orders WHERE id=? AND status NOT IN ('completed','canceled')",id);
+          check(row,'Pedido fora da fila.',404);
+          await event('consulta de pedido',id);
+          return json(res,200,orderOut(row,true));
+        }
+        return json(res,200,await alterOrder(id,b,manager));
+      }
       if(p==='/api/admin/pdv/quote'&&m==='POST'){const q=await orderQuote(await body(req),true);return json(res,200,q)}
       if(p==='/api/admin/pdv/orders'&&m==='POST')return json(res,201,await makeOrder(await body(req),true));
       if(p==='/api/admin/pdv/customer'&&m==='POST'){
@@ -458,21 +563,34 @@ export async function handler(req,res){
         const matches=rows.map(r=>JSON.parse(r.payload)).filter(r=>r.customer?.phone===phone);
         const name=matches[0]?.customer.name||'', addresses=[];
         for(const p of matches)if(p.address&&!addresses.some(a=>JSON.stringify(a)===JSON.stringify(p.address)))addresses.push(p.address);
+        await event('consulta de cliente','final '+phone.slice(-4));
         return json(res,200,{name,phone,addresses:addresses.slice(0,10)});
       }
-      if(p==='/api/admin/logout'&&m==='POST'){await run('DELETE FROM sessions WHERE hash=?',hash(token));res.setHeader('Set-Cookie',sessionCookie('',true));return json(res,200,{ok:true})}
-      if(p==='/api/admin/password'&&m==='POST'){const b=await body(req);const old=str(b.old,'Senha atual',200,1),next=str(b.next,'Nova senha',200,12),saved=await read('password');check(timingSafeEqual(Buffer.from(passHash(old,saved.salt).hash,'hex'),Buffer.from(saved.hash,'hex')),'Senha atual incorreta.',403);await tx(async()=>{await write('password',passHash(next));await run('DELETE FROM sessions WHERE hash<>?',hash(token));await event('senha alterada')});return json(res,200,{ok:true})}
+      if(p==='/api/admin/logout'&&m==='POST'){await run('DELETE FROM sessions WHERE hash=?',hash(token));await event('logout');res.setHeader('Set-Cookie',sessionCookie('',true));return json(res,200,{ok:true})}
+      if(p==='/api/admin/password'&&m==='POST'){const b=await body(req);const old=str(b.old,'Senha atual',200,1),next=str(b.next,'Nova senha',200,12),saved=username==='proprietaria'?await read('password'):JSON.parse((await get('SELECT credential FROM staff WHERE username=?',username)).credential);check(timingSafeEqual(Buffer.from(passHash(old,saved.salt).hash,'hex'),Buffer.from(saved.hash,'hex')),'Senha atual incorreta.',403);await tx(async()=>{if(username==='proprietaria')await write('password',passHash(next));else await run('UPDATE staff SET credential=? WHERE username=?',JSON.stringify(passHash(next)),username);
+        await run('DELETE FROM sessions WHERE hash<>? AND hash IN (SELECT hash FROM staff_sessions WHERE username=?)',hash(token),username);await event('senha alterada')});return json(res,200,{ok:true})}
       if(p==='/api/admin/overview'&&m==='GET')return json(res,200,await overview(u));
       if(p==='/api/admin/pending'&&m==='GET'){
         const {pending}=await get("SELECT COUNT(*) AS pending FROM orders WHERE status NOT IN ('completed','canceled')");
         return json(res,200,{pending});
       }
       if(p==='/api/admin/orders'&&m==='GET'){const [from,to]=dateRange(u);return json(res,200,(await ordersInPeriod(from,to)).map(o=>orderOut(o,true)))}
-      if(/^\/api\/admin\/orders\/E[A-F0-9]{10}$/.test(p)&&m==='POST')return json(res,200,await alterOrder(p.split('/').at(-1),await body(req)));
       if(p==='/api/admin/settings'&&m==='GET'){const s=await settings();return json(res,200,{...s,payments:s.payments.filter(k=>k!=='pix'||pixReady(s)),pixVerified:pixReady(s),paymentNames:paymentNames(s),effectiveOpen:scheduledOpen(s)});}
       if(p==='/api/admin/settings'&&m==='POST')return json(res,200,await updateSettings(await body(req)));
-      if(p==='/api/admin/printing'&&m==='GET')return json(res,200,await printingAdmin());
-      if(p==='/api/admin/printing'&&m==='POST')return json(res,200,await printingAdminAction(await body(req)));
+      if(p==='/api/admin/printing'&&m==='GET'){
+        const printer=await printingAdmin();
+        if(!manager){
+          const active=new Set((await all("SELECT id FROM orders WHERE status NOT IN ('completed','canceled')")).map(r=>r.id));
+          printer.jobs=printer.jobs.filter(j=>active.has(j.orderId)||['pending','processing','needs_review'].includes(j.status));
+        }
+        return json(res,200,printer);
+      }
+      if(p==='/api/admin/printing'&&m==='POST'){
+        const b=await body(req);
+        check(manager||['order','retry','dismiss'].includes(b.action),'Configuração restrita.',403);
+        if(!manager&&b.action==='order')check(typeof b.orderId==='string'&&await get("SELECT id FROM orders WHERE id=? AND status NOT IN ('completed','canceled')",b.orderId),'Pedido fora da fila.',403);
+        return json(res,200,await printingAdminAction(b));
+      }
       if(p==='/api/admin/catalog'&&m==='GET')return json(res,200,await catalog());
       if(p==='/api/admin/catalog'&&m==='POST'){const b=await body(req);return json(res,200,b.action==='import-new-menu'?await importNewMenu(b.confirmed):await editCatalog(b));}
       if(p==='/api/admin/inventory'&&m==='GET')return json(res,200,{inventory:await all('SELECT * FROM inventory ORDER BY label'),defs:[],movements:await all('SELECT m.*,i.label FROM movements m JOIN inventory i ON i.sku=m.sku ORDER BY m.id DESC LIMIT 500')});

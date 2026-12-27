@@ -75,7 +75,8 @@ export async function runBatch(statements){
 }
 export const read=async k=>{const r=await get('SELECT value FROM config WHERE key=?',k);return r?JSON.parse(r.value):null};
 export const write=(k,v)=>run('INSERT INTO config(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',k,JSON.stringify(v));
-export const event=(action,detail='')=>run('INSERT INTO audit(action,detail,created) VALUES(?,?,?)',action,detail,new Date().toISOString());
+export const actor=new AsyncLocalStorage();
+export const event=(action,detail='')=>run('INSERT INTO audit(action,detail,created) VALUES(?,?,?)',action,actor.getStore()?.username?'@'+actor.getStore().username+' · '+detail:detail,new Date().toISOString());
 
 export async function tx(fn,mode='write'){
   if(ctx.getStore())return fn();
@@ -92,23 +93,46 @@ export async function tx(fn,mode='write'){
   return remote?work():serial(work);
 }
 const settingsSeed={name:'Pizzaria Eskala',acceptingOrders:false,delivery:true,pickup:true,address:'',phone:'',hours:'',deliveryEta:'60–90 min',pickupEta:'30 min',city:'',zones:[],minimum:0,pixKey:'',pixName:'',payments:['pix','card-credit','card-debit','cash'],privacy:'',timezone:'America/Sao_Paulo'};
+// Private, one-time provisioning. Never ship credentials to the browser or overwrite later edits.
+async function provisionTeam(){
+ const encoded=process.env.DELFIORE_INITIAL_ACCESS;
+ if(!encoded||await read('teamProvisioned'))return;
+ const {owner,attendant,login}=JSON.parse(Buffer.from(encoded,'base64').toString('utf8'));
+ for(const item of [owner,attendant]){
+  if(!/^[a-f0-9]{32}$/.test(item?.salt)||!/^[a-f0-9]{128}$/.test(item?.hash))throw cfgError('Credencial inicial inválida.');
+ }
+ if(typeof login!=='string'||!/^([a-zA-Z]+ ){1,4}[a-zA-Z]+$/.test(login)||login.length>40)throw cfgError('Login inicial inválido.');
+ if(await get("SELECT username FROM staff WHERE username='atendente'"))throw cfgError('Atendente já existe. A conta foi preservada.');
+ await write('password',{salt:owner.salt,hash:owner.hash});
+ await write('ownerLogin',login);
+ await run("INSERT INTO staff(username,credential,role,active) VALUES('atendente',?,'attendant',1)",JSON.stringify({salt:attendant.salt,hash:attendant.hash}));
+ await run('DELETE FROM sessions');
+ await write('teamProvisioned',true);
+ await event('perfis iniciais configurados');
+}
 async function init(){
   // Each cold function checks the schema idempotently. Existing catalog, password and data are preserved.
   const c=await db();
   if(!remote)await serial(()=>c.exec('PRAGMA journal_mode=WAL'));
   // A warm deployment with this schema need only read a single marker.
-  try{if(await read('schema_version')===1&&await read('password'))return}catch(e){if(e.code!=='42P01'&&!/no such table/i.test(String(e.message)))throw e}
+  try{if(await read('schema_version')===2&&await read('password')&&(!process.env.DELFIORE_INITIAL_ACCESS||await read('teamProvisioned')))return}catch(e){if(e.code!=='42P01'&&!/no such table/i.test(String(e.message)))throw e}
   await tx(async()=>{
     await runBatch((remote?pgSchema:schema).split(';').map(s=>s.trim()).filter(Boolean).map(sql=>[sql]));
     await run('INSERT OR IGNORE INTO config(key,value) VALUES(?,?)','catalog',JSON.stringify(seed));
     await run('INSERT OR IGNORE INTO config(key,value) VALUES(?,?)','settings',JSON.stringify(settingsSeed));
-    if(!await read('password')){
-      const p=process.env.ADMIN_PASSWORD;
-      if(typeof p!=='string'||p.length<12||p.length>200||p.trim()!==p)throw cfgError('Defina ADMIN_PASSWORD com 12 a 200 caracteres, sem espaços nas extremidades.');
+    await provisionTeam();
+    // Existing shared credentials may be known to the whole shift. Rotate once during upgrade.
+    const ownerPassword=await read('teamProvisioned')?null:process.env.DELFIORE_OWNER_PASSWORD;
+    if(!await read('password')||ownerPassword){
+      const p=ownerPassword||process.env.ADMIN_PASSWORD;
+      if(typeof p!=='string'||p.length<12||p.length>200||p.trim()!==p)throw cfgError('Defina a senha inicial com 12 a 200 caracteres, sem espaços nas extremidades.');
       const salt=randomBytes(16).toString('hex'),hash=scryptSync(p,salt,64).toString('hex');
-      await run('INSERT OR IGNORE INTO config(key,value) VALUES(?,?)','password',JSON.stringify({salt,hash}));
+      if(ownerPassword&&!await get("SELECT username FROM staff WHERE username='proprietaria'")){
+        await write('password',{salt,hash});
+      }else await run('INSERT OR IGNORE INTO config(key,value) VALUES(?,?)','password',JSON.stringify({salt,hash}));
     }
-    await write('schema_version',1);
+    await run("INSERT OR IGNORE INTO staff(username,role,active) VALUES('proprietaria','manager',1)");
+    await write('schema_version',2);
   });
 }
 export function ensureInitialized(){
@@ -116,7 +140,7 @@ export function ensureInitialized(){
   return initialized;
 }
 export function closeDatabase(){if(remote)client?.end();else client?.close();client=undefined;initialized=undefined}
-const tables=['config','orders','inventory','movements','ledger','coupons','images','audit'];
+const tables=['staff','config','orders','inventory','movements','ledger','coupons','images','audit'];
 export async function backupDatabase(){
   // Snapshot database in a read transaction, reconstruct in temporary disk, then delete.
   // Never return active sessions or rate-limiter metadata in backups.

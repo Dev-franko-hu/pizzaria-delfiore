@@ -2,7 +2,7 @@
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)], esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const money=c=>(Number(c)/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),real=c=>(Number(c)/100).toFixed(2),date=s=>new Date(s).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}),cents=v=>Math.round(Number(v)*100);
 const localDay=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-const labels={pdv:'Venda rápida (PDV)',overview:'Visão geral',orders:'Pedidos',printing:'Comandas',catalog:'Cardápio',finance:'Financeiro',coupons:'Cupons',settings:'Configurações',security:'Segurança e backup'};
+const labels={management:'Gerência',pdv:'Venda rápida (PDV)',overview:'Visão geral',orders:'Pedidos',printing:'Comandas',catalog:'Cardápio',finance:'Financeiro',coupons:'Cupons',settings:'Configurações',security:'Segurança e backup'};
 const status={new:'Recebido',accepted:'Aceito',preparing:'Em preparo',ready:'Pronto',out:'Saiu para entrega',completed:'Concluído',canceled:'Cancelado'};
 const pay={pix:'Pix manual','card-credit':'Cartão de crédito','card-debit':'Cartão de débito',cash:'Dinheiro',alelo:'Alelo',ticket:'Ticket',voucher:'Voucher'};
 const kinds={sale:'Venda recebida',income:'Entrada manual',expense:'Despesa',refund:'Estorno manual'};
@@ -10,8 +10,19 @@ let view='overview',period={from:localDay(),to:localDay()},state={},catalogState
 const dlg=$('#modal');
 function toast(msg,err=false){const t=$('#toast');t.textContent=msg;t.className='visible'+(err?' errorToast':'');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.className='',3500)}
 async function api(url,data){let r,j;try{r=await fetch('/api/admin/'+url,{...(data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}),...(typeof AbortSignal!=='undefined'&&typeof AbortSignal.timeout==='function'?{signal:AbortSignal.timeout(20000)}:{})});j=await r.json()}catch{throw Object.assign(new Error('Não foi possível confirmar a operação. Verifique a conexão antes de tentar novamente.'),{status:r?.status})}if(r.status===401&&url!=='login')showLogin();if(!r.ok)throw Object.assign(new Error(j.error||'Falha na operação.'),{status:r.status});return j}
-function showLogin(){session=false;pdvReset();clearInterval(refreshTimer);$('#shell').hidden=true;$('#login').hidden=false;dlg.close();$('#loginForm').reset()}
-function showShell(){
+let manager=false,currentUser='';
+const mayView=v=>manager||['orders','pdv','printing','catalog','coupons','settings'].includes(v);
+function showLogin(){
+ settingsTab='store';
+ ++renderVersion;session=false;manager=false;currentUser='';
+ state={};shop=catalogState=couponState=printingState=null;
+ $('#content').replaceChildren();$('#modalContent').replaceChildren();$('#pending').textContent='';
+ $('#toast').textContent='';$('#viewTitle').textContent='';$('#logout').textContent='Sair';pdvReset();clearInterval(refreshTimer);$('#shell').hidden=true;$('#login').hidden=false;dlg.close();$('#loginForm').reset()}
+function showShell(identity){
+ manager=identity.role==='manager';currentUser=identity.username;
+ view=manager?'management':'orders';orderQuery='';orderFilter='all';period={from:localDay(),to:localDay()};
+ $$('[data-view]').forEach(b=>b.hidden=!mayView(b.dataset.view));
+ $('#logout').textContent='Sair · '+(identity.displayName||currentUser);
  session=true;
  $('#login').hidden=true;
  $('#shell').hidden=false;
@@ -19,7 +30,8 @@ function showShell(){
  clearInterval(refreshTimer);
  let refreshing=false;
  refreshTimer=setInterval(async()=>{
-  if(!session||dlg.open||refreshing||document.hidden)return;
+  if(!session||refreshing||document.hidden)return;
+  if(dlg.open){try{await api('session')}catch{}return}
   refreshing=true;
   const version=renderVersion,current=view;
   const stillCurrent=()=>session&&version===renderVersion&&current===view&&!dlg.open;
@@ -30,12 +42,17 @@ function showShell(){
     return;
    }
    if(current==='orders'){
-    const [orders,counts]=await Promise.all([api('orders?'+query()),api('pending')]);
+    const [orders,counts]=await Promise.all([api(manager?'orders?'+query():'queue'),api('pending')]);
     if(!stillCurrent())return;
     $('#pending').textContent=counts.pending||'';
     state={...state,orders};
     const rows=$('#orderRows');
     if(rows&&!rows.contains(document.activeElement))renderOrderRows();
+    return;
+   }
+   if(current==='management'){
+    if(!$('#content').contains(document.activeElement))await load();
+    else await api('session');
     return;
    }
    if(current==='overview'||current==='finance'){
@@ -52,11 +69,19 @@ const query=()=>new URLSearchParams(period).toString();
 async function load(){
  const v=++renderVersion;$('#viewTitle').textContent=labels[view];$$('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
  try{
-   if(view==='overview'||view==='orders'||view==='finance'||view==='security'){const a=await api('overview?'+query());if(v!==renderVersion)return;state=a;$('#pending').textContent=a.stats.pending||''}
+   if(view==='management'){
+     const [report,staff]=await Promise.all([api('management?'+query()),api('staff')]);
+     if(v!==renderVersion)return;
+     state={...report,staff};$('#pending').textContent=report.pending||'';
+   }
+   if(view==='orders'&&!manager){
+     const orders=await api('queue');if(v!==renderVersion)return;
+     state={orders};$('#pending').textContent=orders.length||'';
+   }else if(view==='overview'||view==='orders'||view==='finance'||view==='security'){const a=await api('overview?'+query());if(v!==renderVersion)return;state=a;$('#pending').textContent=a.stats.pending||''}
    if(view==='catalog'||view==='pdv'){const c=await api('catalog');if(v!==renderVersion)return;catalogState=c}
    if(view==='printing'){const p=await api('printing');if(v!==renderVersion)return;printingState=p}
    if(view==='coupons'){const c=await api('coupons');if(v!==renderVersion)return;couponState=c}
-   shop=await api('settings');if(v!==renderVersion)return;statusTag();render();
+   const config=await api('settings');if(v!==renderVersion)return;shop=config;statusTag();render();
  }catch(e){toast(e.message,true);if(session)$('#content').innerHTML='<section class="panel"><p class="error">'+esc(e.message)+'</p><button data-action="reload">Tentar novamente</button></section>'}
 }
 function statusTag(){const b=$('#storeStatus');b.textContent=(shop.effectiveOpen??shop.acceptingOrders)?'● Loja aberta':'● Loja fechada';b.classList.toggle('open',shop.effectiveOpen??shop.acceptingOrders)}
@@ -75,7 +100,7 @@ const paid=o=>o.status==='canceled'?(o.refundDue?badge('waiting','Conferir devol
 const orderHistory={...status,pixPaid:'Pix confirmado no extrato',refundPending:'Devolução pendente',refunded:'Devolução confirmada'};
 const exportLink=(type,label)=>'<a class="export linkButton" href="/api/admin/export/'+type+'?'+esc(query())+'">'+label+'</a>';
 const kpi=(label,value,sub,style='')=>'<div class="kpi '+style+'"><div class="label">'+label+'</div><strong>'+value+'</strong><small>'+sub+'</small></div>';
-function periodUI(){return '<form class="filters panel" id="periodForm">'+field('De','from',period.from,'date','required')+field('Até','to',period.to,'date','required')+'<div class="actions"><button class="primary" type="submit">Aplicar</button>'+btn('today','Hoje')+btn('month','Este mês')+'</div></form>'}
+function periodUI(){return '<form class="filters panel" id="periodForm">'+field('De','from',period.from,'date','required')+field('Até','to',period.to,'date','required')+'<div class="actions"><button class="primary" type="submit">Aplicar</button>'+btn('today','Hoje')+btn('week','Esta semana')+btn('month','Este mês')+btn('year','Este ano')+'</div></form>'}
 function orderSteps(o){return o.awaitingPayment?['canceled']:{new:['accepted','canceled'],accepted:['preparing','canceled'],preparing:['ready','canceled'],ready:o.method==='Entrega'?['out','canceled']:['completed','canceled'],out:['completed','canceled'],completed:[],canceled:[]}[o.status]||[];}
 function orderTable(rows){
  const icons={ok:'M4 12l5 5L20 6',stop:'M6 6l12 12M18 6L6 18',pay:'M2 5h20v14H2zM2 10h20M6 15h3',print:'M6 9V3h12v6M6 17H2V9h20v8h-4M6 14h12v7H6z',info:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 11v6M12 7v1',go:'M4 12h16m-7-7 7 7-7 7'};
@@ -86,23 +111,23 @@ function orderTable(rows){
   const labels={accepted:'Aceitar',preparing:'Iniciar preparo',ready:o.method==='Retirada'?'Pronto para retirada':'Marcar pronto',out:'Liberar entrega',completed:o.method==='Retirada'?'Concluir retirada':'Concluir pedido'};
   const quick=(action,label,key,style='',target='')=>btn(action,icon(key)+label,o.id+target,'small '+style);
   let actions='';
-  for(const step of steps)if(step!=='canceled'&&(step!=='completed'||o.paid||!o.total))
+  for(const step of steps)if(step!=='canceled'&&(step!=='completed'||o.paid||!(o.total??o.chargeable)))
    actions+=quick('change-status',labels[step],step==='accepted'||step==='completed'?'ok':'go','primary','|'+step);
-  if(active&&!o.paid&&o.total)actions+=quick('confirm-pay',o.awaitingPayment?'Confirmar Pix':'Confirmar recebimento','pay','queuePay');
+  if(active&&!o.paid&&(o.total??o.chargeable))actions+=quick('confirm-pay',o.awaitingPayment?'Confirmar Pix':'Confirmar recebimento','pay','queuePay');
   if(o.refundDue)actions+=quick('confirm-refund','Conferir devolução','pay');
   if(!o.awaitingPayment&&o.status!=='canceled'&&(o.payment!=='pix'||o.paid))actions+=quick('print-receipt','Comanda','print');
   actions+=quick('view-order','Detalhes','info');
-  if(active)actions+=quick('change-status',o.status==='new'?'Recusar':'Cancelar','stop','queueStop','|canceled');
-  return '<article class="queueItem" data-stage="'+esc(orderState(o))+'"><div><b>'+esc(o.customer.name)+'</b><small>#'+esc(o.id)+' · '+date(o.created)+'</small></div><div>'+stateBadge(o)+'<small>'+esc(o.method)+' · '+esc(o.origin||'Site')+'</small></div><div><b>'+money(o.total)+'</b> '+paid(o)+'<small>'+esc(o.paymentLabel||pay[o.payment])+'</small></div><div class="queueButtons">'+actions+'</div></article>';
+  if(active&&manager)actions+=quick('change-status',o.status==='new'?'Recusar':'Cancelar','stop','queueStop','|canceled');
+  return '<article class="queueItem" data-stage="'+esc(orderState(o))+'"><div><b>'+esc(o.customer.name)+'</b><small>#'+esc(o.id)+' · '+date(o.created)+'</small></div><div>'+stateBadge(o)+'<small>'+esc(o.method)+' · '+esc(o.origin||'Site')+'</small></div><div><b>'+(manager?money(o.total):'')+'</b> '+paid(o)+'<small>'+esc(o.paymentLabel||pay[o.payment])+'</small></div><div class="queueButtons">'+actions+'</div></article>';
  }).join('')+'</div>';
 }
 function overview(){const {stats:s,orders}=state;const counts=Object.keys(orderStates).map(k=>[k,orders.filter(o=>orderState(o)===k).length]);return heading('Operação da pizzaria','Acompanhe pedidos, recebimentos e alertas do período.',btn('navigate','Ver todos os pedidos','orders','primary'))+periodUI()+'<div class="kpis">'+kpi('Vendas líquidas',money(s.received),'Recebimentos de pedidos válidos','feature')+kpi('Pedidos válidos',s.valid_orders,'Exclui cancelados')+kpi('Pedidos em andamento',s.pending,'Até a conclusão ou cancelamento')+kpi('Saldo do período',money(s.balance),'Entradas menos saídas')+kpi('Valor dos pedidos ativos',money(s.sales),'Exclui cancelados')+kpi('A receber',money(s.unpaid),'Pedidos sem confirmação')+kpi('Saídas registradas',money(s.expense),'Despesas e estornos')+kpi('Cancelados',orders.filter(o=>o.status==='canceled').length,'Pedidos cancelados no período')+'</div><div class="grid2">'+panel('Situação dos pedidos',counts.map(([k,n])=>'<div class="barRow"><span>'+orderStates[k]+'</span><div class="bar"><div style="width:'+(orders.length?n/orders.length*100:0)+'%"></div></div><b>'+n+'</b></div>').join('')) +panel('Origem dos pedidos',['Site','Balcão','Telefone','WhatsApp','Mesa'].map(origin=>'<div class="lineItem"><b>'+esc(origin)+'</b><b>'+orders.filter(o=>(o.origin||'Site')===origin).length+'</b></div>').join(''))+'</div>'+panel('Últimos pedidos',orderTable(orders.slice(0,8)))}
 const orderStates={waiting:'Aguardando pagamento',...status};
-function ordersView(){const rows=state.orders.filter(o=>(orderFilter==='all'||orderState(o)===orderFilter)&&[o.id,o.customer.name,o.customer.phone,o.origin].join(' ').toLowerCase().includes(orderQuery.toLowerCase()));return heading('Pedidos recebidos','Acompanhe a fila da cozinha e confirme pagamentos.',exportLink('orders','Exportar CSV'))+periodUI()+panel('Fila de pedidos','<div class="filters"><label class="grow">Buscar pedido, nome ou telefone<input id="orderQuery" value="'+esc(orderQuery)+'" type="search" placeholder="Buscar"></label>'+select('Status','orderFilter',[['all','Todos'],...Object.entries(orderStates)],orderFilter)+'</div><div id="orderRows">'+orderTable(rows)+'</div>')}
+function ordersView(){const rows=state.orders.filter(o=>(orderFilter==='all'||orderState(o)===orderFilter)&&[o.id,o.customer.name,o.customer.phone,o.origin].join(' ').toLowerCase().includes(orderQuery.toLowerCase()));return heading('Pedidos recebidos','Acompanhe a fila da cozinha e confirme pagamentos.',manager?exportLink('orders','Exportar CSV'):'')+(manager?periodUI():'')+panel('Fila de pedidos','<div class="filters"><label class="grow">Buscar pedido, nome ou telefone<input id="orderQuery" value="'+esc(orderQuery)+'" type="search" placeholder="Buscar"></label>'+select('Status','orderFilter',[['all','Todos'],...Object.entries(orderStates)],orderFilter)+'</div><div id="orderRows">'+orderTable(rows)+'</div>')}
 function renderOrderRows(){const rows=state.orders.filter(o=>(orderFilter==='all'||orderState(o)===orderFilter)&&[o.id,o.customer.name,o.customer.phone,o.origin].join(' ').toLowerCase().includes(orderQuery.toLowerCase()));$('#orderRows').innerHTML=orderTable(rows)}
 function openModal(title,content){$('#modalTitle').textContent=title;$('#modalContent').innerHTML=content;if(!dlg.open)dlg.showModal()}
 function orderModal(o){
- const next=orderSteps(o);
+ const next=orderSteps(o).filter(n=>manager||n!=='canceled');
  openModal('Pedido '+o.id,'<h2 class="printBrand">'+esc(shop?.name||'Pizzaria Delfiore')+'</h2><div class="inline">'+stateBadge(o)+paid(o)+'<small class="hint">'+date(o.created)+'</small></div><div class="grid2"><div><h3>Cliente</h3><p><b>'+esc(o.customer.name)+'</b><br>'+esc(o.customer.phone)+'</p>'+(o.customer.phone?'<a href="https://wa.me/'+esc(o.customer.phone.length<=11?'55'+o.customer.phone:o.customer.phone)+'" target="_blank" rel="noopener">Contato via WhatsApp ↗</a>':'')+'</div><div><h3>'+esc(o.method)+' · '+esc(o.origin||'Site')+(o.table?' · Mesa '+esc(o.table):'')+'</h3><p>'+esc(o.address?[o.address.street,o.address.number,o.address.district,o.address.city,o.address.extra,o.address.cep?'CEP '+o.address.cep:'',o.address.reference?'Ref. '+o.address.reference:''].filter(Boolean).join(' · '):o.method==='Retirada'?'Retirada no estabelecimento':'Atendimento no local')+'</p></div></div>'+(o.orderNote?'<p class="notice">Observação: '+esc(o.orderNote)+'</p>':'')+'<h3>Itens do pedido</h3>'+(o.ageConfirmed?'<p class="notice">Cliente declarou ter 18 anos ou mais. Confira a idade antes da entrega de produto restrito.</p>':'')+o.lines.map(l=>'<div class="lineItem"><div><b>'+l.qty+' × '+esc(l.name)+'</b><p>'+esc(l.detail)+(l.note?' · Obs. '+esc(l.note):'')+'</p></div><b>'+money(l.total)+'</b></div>').join('')+'<div class="totalLine"><span>Subtotal</span><b>'+money(o.subtotal)+'</b></div><div class="totalLine"><span>Entrega</span><b>'+money(o.fee)+'</b></div><div class="totalLine"><span>Desconto</span><b>'+money(o.discount)+'</b></div><div class="totalLine total"><span>Total</span><span>'+money(o.total)+'</span></div><p>Forma de pagamento: <b>'+esc(o.paymentLabel)+'</b>'+(o.change?' · Troco para '+money(o.change):'')+'</p><div class="actions">'+(!o.paid&&o.status!=='canceled'?btn('confirm-pay',o.awaitingPayment?'Conferir extrato e confirmar Pix':'Confirmar recebimento',o.id,'primary'):'')+(o.refundDue?btn('confirm-refund','Registrar devolução de '+money(o.refundDue),o.id,'danger'):'')+next.map(n=>btn('change-status',n==='canceled'?'Cancelar pedido':({accepted:'Aceitar pedido',preparing:'Iniciar preparo',ready:'Marcar pronto',out:'Saiu para entrega',completed:'Concluir pedido'}[n]),o.id+'|'+n,n==='canceled'?'danger':'primary')).join('')+'</div><hr><form id="noteForm" data-id="'+esc(o.id)+'">'+area('Nota interna (não aparece ao cliente)','note',o.notes,'maxlength="1000"')+'<div class="formFooter"><button>Salvar nota</button></div></form><h3>Histórico</h3><ul class="history">'+o.history.map(h=>'<li>'+esc(orderHistory[h.status])+' · '+date(h.at)+'</li>').join('')+'</ul><div class="formFooter">'+(!o.awaitingPayment&&o.status!=='canceled'?btn('print-receipt','Ver / imprimir comanda',o.id)+btn('print-queue-order','Enviar à comandeira',o.id):'')+'<a href="/acompanhar#'+esc(o.token)+'" target="_blank" rel="noopener">Acompanhamento ↗</a></div>');
 }
 const imageUrl=v=>v?(v.startsWith('media/')?'/'+v:'/assets/'+v+'.webp'):'';
@@ -251,7 +276,8 @@ let settingsTab='store';
 function settingsView(){
  const s=shop;
  const sections=[
-  ['store','Loja',panel('Atendimento', '<div class="formGrid">'+checkbox('Receber novos pedidos','acceptingOrders',s.acceptingOrders)+checkbox('Oferecer entrega','delivery',s.delivery)+checkbox('Oferecer retirada','pickup',s.pickup)+field('Nome da loja','name',s.name,'text','required maxlength="100"')+field('Cidade de entrega','city',s.city,'text','maxlength="100"')+area('Endereço de retirada','address',s.address,'maxlength="250"')+area('Horários de atendimento (texto exibido no site)','hours',s.hours,'maxlength="300"')+field('Prazo estimado de entrega','deliveryEta',s.deliveryEta,'text','required maxlength="50"')+field('Prazo estimado de retirada','pickupEta',s.pickupEta,'text','required maxlength="50"')+priceField('minimum',real(s.minimum),'Pedido mínimo (R$)')+'</div><p class="hint">Pedidos pelo site exigem horários automáticos ativados e configurados. O botão Receber novos pedidos permite ou bloqueia o atendimento.</p>')],
+  ['store','Loja',panel('Atendimento', '<div class="formGrid">'+checkbox('Receber novos pedidos','acceptingOrders',s.acceptingOrders)+checkbox('Oferecer entrega','delivery',s.delivery)+checkbox('Oferecer retirada','pickup',s.pickup)+field('Nome da loja','name',s.name,'text','required maxlength="100"')+area('Horários de atendimento (texto exibido no site)','hours',s.hours,'maxlength="300"')+field('Prazo estimado de entrega','deliveryEta',s.deliveryEta,'text','required maxlength="50"')+field('Prazo estimado de retirada','pickupEta',s.pickupEta,'text','required maxlength="50"')+priceField('minimum',real(s.minimum),'Pedido mínimo (R$)')+'</div><p class="hint">Pedidos pelo site exigem horários automáticos ativados e configurados. O botão Receber novos pedidos permite ou bloqueia o atendimento.</p>')],
+  ['address','Endereço',panel('Endereço da pizzaria','<div class="formGrid">'+field('Cidade de entrega','city',s.city,'text','maxlength="100"')+area('Endereço de retirada','address',s.address,'maxlength="250"')+'</div>')],
   ['contact','Contato',panel('Canais de contato',
    '<div class="formGrid">'+field('WhatsApp (55 + DDD + número)','phone',s.phone,'tel','maxlength="20"')+
    field('Telefone fixo com DDD','landline',(s.landline||'').replace(/^(\d{2})(\d{4})(\d{4})$/,'($1) $2-$3'),'tel','maxlength="24" placeholder="(11) 3333-4444"')+
@@ -294,14 +320,19 @@ document.addEventListener('invalid',e=>{
  if(first===e.target)selectSettingsTab(section.dataset.section);
 },true);
 function securityView(){return heading('Segurança e backup','Proteja o acesso, baixe uma cópia de segurança e acompanhe alterações.')+'<div class="grid2">'+panel('Alterar senha administrativa','<form id="passwordForm">'+field('Senha atual','old','','password','required autocomplete="current-password" maxlength="200"')+field('Nova senha (mínimo 12 caracteres)','next','','password','required minlength="12" maxlength="200" autocomplete="new-password"')+field('Confirme a nova senha','confirm','','password','required minlength="12" maxlength="200" autocomplete="new-password"')+'<div class="formFooter"><button class="primary">Alterar senha</button></div></form>')+panel('Backup completo','<p>Baixe o banco SQLite com pedidos, cardápio, lançamentos, configurações, imagens e registros históricos.</p><p class="notice">Contém dados pessoais e credenciais protegidas por hash. Armazene em local criptografado e seguro. O download direto tem limite de 4 MB; para backups maiores, utilize os recursos de backup do Supabase. Não substitua um banco ativo.</p><a class="linkButton primary" href="/api/admin/backup">Baixar backup SQLite</a>')+'</div>'+panel('Atividades recentes',state.audit.length?state.audit.map(a=>'<div class="auditRow"><b>'+esc(a.action)+'</b> '+esc(a.detail)+'<small>'+date(a.created)+'</small></div>').join(''):'<p class="empty">Nenhuma atividade.</p>')}
-function render(){const f={pdv:pdvView,overview,orders:ordersView,printing:()=>printingView(),catalog:catalogView,finance:financeView,coupons:couponsView,settings:settingsView,security:securityView}[view];$('#content').innerHTML=f();if(view==='pdv')pdvLock()}
-function navigate(v){if(!labels[v])return;view=v;$('#sidebar').classList.remove('visible');load();window.scrollTo(0,0)}
+function render(){const f={management:managementView,pdv:pdvView,overview,orders:ordersView,printing:()=>printingView(),catalog:catalogView,finance:financeView,coupons:couponsView,settings:settingsView,security:securityView}[view];$('#content').innerHTML=f();if(view==='pdv')pdvLock()}
+function navigate(v){if(!labels[v]||!mayView(v))return;view=v;$('#sidebar').classList.remove('visible');load();window.scrollTo(0,0)}
 async function mutate(fn,{close=true}={}){try{await fn();try{localStorage.setItem('delfiore-menu-updated',String(Date.now()))}catch{}if(close)dlg.close();toast('Alterações salvas.');await load()}catch(e){toast(e.message,true)}}
 async function submit(e){
  const f=e.target;if(!f.id)return;e.preventDefault();const b=Object.fromEntries(new FormData(f)),is=k=>!!f.elements[k]?.checked;const submitBtn=f.querySelector('button[type=submit],button:not([type])');if(submitBtn)submitBtn.disabled=true;
  try{
  switch(f.id){
- case 'loginForm':await api('login',{password:b.password});$('#loginError').textContent='';showShell();break;
+ case 'loginForm':{
+   const identity=await api('login',{username:b.username,password:b.password});
+   signalSessionChange();$('#loginError').textContent='';f.reset();showShell(identity);break;
+ }
+ case 'staffForm':
+   await mutate(()=>api('staff',{...b,active:b.active==='1',edit:!!f.dataset.edit}));break;
  case 'periodForm':period={from:b.from,to:b.to};await load();break;
  case 'catalogSearch':catQuery=b.query;render();break;
  case 'catalogForm':{
@@ -326,15 +357,21 @@ document.addEventListener('click',async e=>{
  if(b.dataset.view){navigate(b.dataset.view);return}
  try{if(a?.startsWith('printing-')||a==='print-queue-order'){b.disabled=true;try{await printingAction(a,id)}finally{b.disabled=false}return}switch(a){
  case 'reload':await load();break;case 'navigate':navigate(id);break;case 'today':period={from:localDay(),to:localDay()};load();break;case 'month':period={from:localDay().slice(0,7)+'-01',to:localDay()};load();break;
- case 'view-order':orderModal(state.orders.find(o=>o.id===id));break;
+ case 'week':{
+   const d=new Date(localDay()+'T12:00Z');d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);
+   period={from:d.toISOString().slice(0,10),to:localDay()};await load();break;
+ }
+ case 'year':period={from:localDay().slice(0,4)+'-01-01',to:localDay()};await load();break;
+ case 'staff':staffModal(id);break;
+ case 'view-order':orderModal(await individual(id));break;
  case 'confirm-pay':{
-  const o=state.orders.find(x=>x.id===id);
+  const o=await individual(id);
   const question=o.awaitingPayment?'Confira no extrato a entrada de '+money(o.total)+' para o pedido '+id+'. O valor entrou na conta da pizzaria? Confirmar libera a produção e a impressão.':'Confirma o recebimento de '+money(o.total)+' para o pedido '+id+'?';
   if(confirm(question))await mutate(()=>api('orders/'+id,{action:'payment',confirmed:true,statementChecked:o.awaitingPayment===true}));
   break;
  }
  case 'confirm-refund':{
-  const o=state.orders.find(x=>x.id===id);
+  const o=await individual(id);
   if(o?.refundDue&&confirm('A devolução de '+money(o.refundDue)+' do pedido '+id+' já foi feita e conferida no extrato? Esta ação só registra o estorno no caixa.'))
    await mutate(()=>api('orders/'+id,{action:'refund',refundConfirmed:true,amount:o.refundDue}));
   break;
@@ -360,7 +397,7 @@ document.addEventListener('click',async e=>{
   const refundConfirmed=a==='cancel-refunded';
   await mutate(()=>api('orders/'+id,{action:'status',status:'canceled',refundConfirmed,refundPending:!refundConfirmed}));break
  }
- case 'print-receipt':{const o=state.orders.find(o=>o.id===id);if(o)pdvReceipt(o);break;}
+ case 'print-receipt':{const o=await individual(id);if(o)pdvReceipt(o);break;}
  case 'print-order':{document.body.classList.add('printOrder');window.print();document.body.classList.remove('printOrder');break}
  case 'import-new-menu':if(confirm('Importar os 133 itens das fotos e manter as bebidas e o cone de chocolate da atualização? O sistema salva uma cópia privada do cardápio anterior. Pedidos, clientes e financeiro serão preservados. Carrinhos antigos ficarão inválidos.')){b.disabled=true;try{await mutate(()=>api('catalog',{action:'import-new-menu',confirmed:true}));}finally{b.disabled=false}}break;
  case 'catalog-tab':catTab=id;catQuery='';render();break;case 'new-catalog':catalogModal(catTab==='items'?'item':catTab==='borders'?'border':'flavor');break;
@@ -372,9 +409,48 @@ document.addEventListener('click',async e=>{
  case 'add-payment':paymentEditor();break;
  case 'edit-payment':paymentEditor(id);break;
  case 'cancel-payment':dlg.close();break;
- case 'settings-tab':selectSettingsTab(id);break;
+ case 'shortcut':settingsTab=id;navigate('settings');break;case 'settings-tab':selectSettingsTab(id);break;
  case 'add-zone':$('#zones').insertAdjacentHTML('beforeend',zoneRow());break;case 'remove-zone':b.closest('.zone').remove();break;
  }}catch(err){toast(err.message,true)}
 });
-$('#modalClose').onclick=()=>dlg.close();$('#logout').onclick=async()=>{try{await api('logout',{});showLogin()}catch(e){toast(e.message,true)}};$('#menuToggle').onclick=()=>$('#sidebar').classList.toggle('visible');$('#reload').onclick=()=>load();
+$('#modalClose').onclick=()=>dlg.close();$('#logout').onclick=async()=>{try{await api('logout',{});signalSessionChange();showLogin()}catch(e){toast(e.message,true)}};$('#menuToggle').onclick=()=>$('#sidebar').classList.toggle('visible');$('#reload').onclick=()=>load();
+function signalSessionChange(){
+ try{localStorage.setItem('delfiore-session',String(Date.now()))}catch{}
+}
+if(typeof window!=='undefined')window.addEventListener?.('storage',event=>{
+ if(event.key==='delfiore-session')showLogin();
+});
 api('session').then(showShell).catch(showLogin);
+
+async function individual(id){
+ if(manager)return state.orders.find(o=>o.id===id);
+ return api('orders/'+id,{action:'detail'});
+}
+function managementView(){
+ const {sums:s,staff,audit,methods,canceled}=state;
+ return heading('Gerência','Resultados do período e acesso da equipe.',btn('navigate','Fluxo de caixa','finance','primary'))+
+ '<div class="actions">'+btn('shortcut','Endereço','address')+btn('shortcut','Pagamentos','payments')+btn('shortcut','Contato','contact')+btn('shortcut','Horários','hours')+btn('shortcut','Entrega','zones')+'</div>'+
+ periodUI()+'<div class="kpis">'+
+ kpi('Faturamento',money(s.received),'Vendas pagas sem cancelamentos','feature')+
+ kpi('Entradas',money(s.gross+s.manualIncome),'Recebimentos e entradas manuais')+
+ kpi('Saídas',money(s.expense+s.refunds),'Inclui '+money(s.refunds)+' em estornos')+
+ kpi('Saldo do período',money(s.balance),canceled+' pedidos cancelados no período')+'</div>'+
+ '<div class="grid2">'+panel('Vendas por forma de pagamento',table(['Forma','Recebido'],methods.map(([method,total])=>[esc(method),money(total)])))+
+ panel('Equipe',btn('staff','Adicionar funcionário','','primary')+table(['Usuário','Perfil','Acesso'],staff.map(u=>[
+ esc(u.displayName||u.username),u.role==='manager'?'Gerência':'Atendimento',
+ (u.active?'Ativo':'Bloqueado')+(u.username===currentUser||u.username==='proprietaria'?'':btn('staff','Editar',u.username,'small'))
+ ])))+'</div>'+
+ panel('Últimas 100 operações do período',table(['Data e hora','Usuário','Operação','Detalhes'],audit.map(a=>{
+  const parts=/^@([^·]+) · (.*)$/s.exec(a.detail);
+  return [date(a.created),esc(parts?.[1]||'Sistema / anterior'),esc(a.action),esc(parts?parts[2]:a.detail)];
+ })));
+}
+function staffModal(id){
+ const u=state.staff.find(x=>x.username===id);
+ openModal(u?'Editar acesso':'Novo funcionário','<form id="staffForm" data-edit="'+esc(id)+'"><div class="formGrid">'+
+ field('Usuário','username',id,'text','required minlength="3" maxlength="40" autocomplete="off" '+(u?'readonly':''))+
+ select('Perfil','role',[['attendant','Atendente'],['manager','Gerência · acesso completo']],u?.role||'attendant')+
+ select('Acesso','active',[['1','Ativo'],['0','Bloqueado']],u?.active??1)+
+ field(u?'Nova senha (opcional)':'Senha inicial','password','','password','autocomplete="new-password" minlength="12" maxlength="200" '+(u?'':'required'))+
+ '</div><p class="hint">Use pelo menos 12 caracteres. Salvar encerra as sessões deste funcionário.</p><div class="formFooter"><button class="primary">Salvar acesso</button></div></form>');
+}
