@@ -272,9 +272,9 @@ async function alterOrder(id,body,manager){
     return orderOut(updated,true);
   })
 }
-async function updateSettings(b){
+async function updateSettings(b,manager){
  return tx(async()=>{
-  const s=await settings();const n={...s,name:str(b.name,'Nome da loja',100,1),acceptingOrders:flag(b.acceptingOrders),delivery:flag(b.delivery),pickup:flag(b.pickup),address:str(b.address,'Endereço',250),phone:str(b.phone,'WhatsApp',20).replace(/\D/g,''),hours:str(b.hours,'Horário',300),deliveryEta:str(b.deliveryEta,'Prazo entrega',50,1),pickupEta:str(b.pickupEta,'Prazo retirada',50,1),city:str(b.city,'Cidade',100),minimum:int(b.minimum,'Pedido mínimo'),pixKey:str(b.pixKey,'Chave Pix',150),pixName:str(b.pixName,'Titular Pix',120),privacy:str(b.privacy??'','Aviso de privacidade',2000)};
+  const s=await settings();const n={...s,name:str(b.name,'Nome da loja',100,1),acceptingOrders:flag(b.acceptingOrders),delivery:flag(b.delivery),pickup:flag(b.pickup),address:str(b.address,'Endereço',250),phone:str(b.phone,'WhatsApp',20).replace(/\D/g,''),hours:str(b.hours,'Horário',300),deliveryEta:str(b.deliveryEta,'Prazo entrega',50,1),pickupEta:str(b.pickupEta,'Prazo retirada',50,1),city:str(b.city,'Cidade',100),minimum:int(b.minimum,'Pedido mínimo'),pixKey:manager?str(b.pixKey,'Chave Pix',150):s.pixKey,pixName:manager?str(b.pixName,'Titular Pix',120):s.pixName,privacy:str(b.privacy??'','Aviso de privacidade',2000)};
   n.email=str(b.email===undefined?s.email??'':b.email,'E-mail',254);
   check(!n.email||/^[^\s@<>]+@[^\s@<>.]+(?:\.[^\s@<>.]+)+$/.test(n.email),'Informe um e-mail válido na aba Contato.');
   const fixed=str(b.landline===undefined?s.landline??'':b.landline,'Telefone fixo',24);
@@ -288,9 +288,18 @@ async function updateSettings(b){
   n.payments=arr(b.payments,Object.keys(n.paymentNames).length);
   check(new Set(n.payments).size===n.payments.length&&n.payments.every(p=>typeof p==='string'&&Object.hasOwn(n.paymentNames,p)),'Forma de pagamento inválida.');
   if(b.scheduleEnabled!==undefined){n.scheduleEnabled=flag(b.scheduleEnabled);check(Array.isArray(b.schedule)&&b.schedule.length===7,'Informe os sete dias da semana.');n.schedule=b.schedule.map(d=>{check(d&&typeof d==='object','Dia inválido.');const enabled=flag(d.enabled),open=d.open,close=d.close;check(typeof open==='string'&&typeof close==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(open)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(close)&&(!enabled||open!==close),'Horário inválido.');return {enabled,open,close}});if(n.scheduleEnabled)check(n.schedule.some(d=>d.enabled),'Ative pelo menos um dia.');}
-  configurePix(s,n,b);
+  if(manager)configurePix(s,n,b);
+  else{
+   // The authenticated role, never the submitted form, controls recipient edits.
+   const protectedFields=['pixKey','pixName','pixCity','pixVerifiedAt'];
+   check(protectedFields.every(k=>!Object.hasOwn(b,k)||b[k]===s[k])&&
+      b.pixChecked!==true&&!b.pixHolderCheck&&(!Object.hasOwn(b,'pixVerified')||b.pixVerified===pixReady(s)),
+      'Somente a Gerência pode alterar ou conferir os dados do Pix.',403);
+   // Preserve the persisted recipient and verification even if payment is disabled.
+   check(!n.payments.includes('pix')||pixReady(s),'Solicite à Gerência a conferência do Pix antes de ativá-lo.');
+  }
   if(n.acceptingOrders){check(n.address&&n.phone&&n.hours&&n.privacy,'Preencha endereço, WhatsApp, horário e aviso de privacidade para abrir a loja.');check(n.delivery||n.pickup,'Ative entrega ou retirada.');if(n.delivery)check(n.city&&n.zones.length,'Cadastre a cidade e os bairros de entrega.');check(n.payments.length&&(!n.payments.includes('pix')||(n.pixKey&&n.pixName)),'Configure chave e titular Pix ou desative Pix.')}
-  await write('settings',n);await event('configurações alteradas', ['address','phone','email','landline','pixKey','pixName','payments','paymentNames','zones','schedule'].filter(k=>JSON.stringify(s[k])!==JSON.stringify(n[k])).join(', '));return n;
+  await write('settings',n);await event('configurações alteradas', ['address','phone','email','landline','pixKey','pixName','pixCity','pixVerifiedAt','payments','paymentNames','zones','schedule'].filter(k=>JSON.stringify(s[k])!==JSON.stringify(n[k])).join(', '));return n;
  })
 }
 async function imageValue(v){
@@ -584,7 +593,7 @@ async function serve(req,res){
       }
       if(p==='/api/admin/orders'&&m==='GET'){const [from,to]=dateRange(u);return json(res,200,(await ordersInPeriod(from,to)).map(o=>orderOut(o,true)))}
       if(p==='/api/admin/settings'&&m==='GET'){const s=await settings();return json(res,200,{...s,payments:s.payments.filter(k=>k!=='pix'||pixReady(s)),pixVerified:pixReady(s),paymentNames:paymentNames(s),effectiveOpen:scheduledOpen(s)});}
-      if(p==='/api/admin/settings'&&m==='POST')return json(res,200,await updateSettings(await body(req)));
+      if(p==='/api/admin/settings'&&m==='POST')return json(res,200,await updateSettings(await body(req),manager));
       if(p==='/api/admin/printing'&&m==='GET'){
         const printer=await printingAdmin();
         if(!manager){

@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {randomUUID,scryptSync} from 'node:crypto';
+import {testCnpj} from './pix-fixture.mjs';
 const folder=mkdtempSync(path.join(tmpdir(),'eskala-pdv-'));let proc,base,cookie='';
 const pass='Teste-PDV-senha-2026!';
 const origin={origin:'Balcão',method:'Balcão',name:'',phone:'',payment:'cash',cart:[{id:0,qty:1,size:'grande',flavors:[0,1],border:1,note:'Sem cebola'}],change:10000,coupon:''};
@@ -51,6 +52,26 @@ test('Gerência e atendimento com sessões individuais e revogação imediata',a
   assert.equal((await post(admin+'catalog')).borders.at(-1)[0],'Teste');
   await post(admin+'coupons',{code:'TESTE7',kind:'percent',value:7,minimum:0,max_uses:10,active:true});
   assert.equal((await post(admin+'coupons'))[0].code,'TESTE7');
+ });
+ await t.test('destinatário Pix e conferência exclusivos da Gerência',async()=>{
+  cookie=owner;
+  const initial=await post(admin+'settings');
+  const saved=await post(admin+'settings',{...initial,payments:['cash','pix'],pixKey:testCnpj(),pixName:'Loja Fictícia',pixCity:'Cidade Teste',pixChecked:true,pixHolderCheck:'Loja Fictícia'});
+  assert.ok(saved.pixVerifiedAt);
+  cookie=staffCookie;
+  const snapshot=await post(admin+'settings');
+  assert.equal(snapshot.pixVerified,true);
+  for(const patch of [{pixKey:'123',role:'manager'},{pixName:'Outro titular'},{pixCity:'Outra cidade'},{pixChecked:true,pixHolderCheck:'Loja Fictícia'},{pixVerifiedAt:'2030-01-01'},{pixVerified:false}]){
+   await post(admin+'settings',{...snapshot,...patch},403);
+  }
+  const {pixKey,pixName,pixCity,pixVerifiedAt,pixVerified,...ordinary}=snapshot;
+  const changed=await post(admin+'settings',{...ordinary,email:'atendimento@example.com',payments:['cash'],pixChecked:false});
+  assert.equal(changed.email,'atendimento@example.com');
+  for(const k of ['pixKey','pixName','pixCity','pixVerifiedAt'])assert.equal(changed[k],saved[k]);
+  const reenabled=await post(admin+'settings',{...ordinary,email:changed.email,payments:['cash','pix'],pixChecked:false});
+  assert.equal(reenabled.pixVerifiedAt,saved.pixVerifiedAt);
+  assert.ok((await post('/api/menu',undefined,200,false)).settings.payments.includes('pix'));
+  assert.ok((await post(admin+'pdv/config')).payments.includes('pix'));
  });
  const q=await post(pdv+'quote',origin);
  const order=await post(pdv+'orders',{...origin,expectedTotal:q.total,requestId:randomUUID(),paymentConfirmed:false},201);
@@ -118,6 +139,9 @@ test('telas por perfil e troca de usuário no mesmo computador',async()=>{
  const content=document.querySelector('#content');
  assert.match(content.innerHTML,/Faturamento/);
  assert.match(content.innerHTML,/Adicionar funcionário/);
+ const formExpr="paymentsPanel({payments:['pix','cash'],paymentNames:{},pixVerified:true,pixKey:'00000000999999',pixName:'Loja Teste',pixCity:'Cidade Teste'})";
+ assert.match(ev(formExpr),/name="pixKey"/);
+ assert.match(ev(formExpr),/name="pixChecked"/);
  ev("staffModal('ana')");
  assert.match(document.querySelector('#modalContent').innerHTML,/Bloqueado/);
  ev("showLogin();showShell({username:'ana',role:'attendant'})");
@@ -127,4 +151,8 @@ test('telas por perfil e troca de usuário no mesmo computador',async()=>{
  assert.match(content.innerHTML,/Confirmar recebimento/);
  assert.doesNotMatch(content.innerHTML,/Recusar|Cancelar|Faturamento|Exportar|R\$|123,00|NaN/);
  assert.equal(document.querySelector('#modalContent').innerHTML,'');
+ const attendantPayments=ev(formExpr);
+ assert.match(attendantPayments,/Somente a Gerência/);
+ assert.doesNotMatch(attendantPayments,/name="pix(Key|Name|City|Checked|HolderCheck)"/);
+ assert.match(attendantPayments,/Aceitar Pix/);
 });

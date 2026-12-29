@@ -207,14 +207,14 @@ function paymentsPanel(s){
   '<p class="hint">As opções ativas aparecem no cardápio e no PDV. Salve as configurações para aplicar as alterações.</p></section>'+
   '<section class="panel pixConfig"><h2><span class="methodIcon pix">'+paymentIcon('pix')+'</span> Dados do Pix</h2>'+
   '<p class="hint">O QR Code é gerado pelo valor do pedido. O preparo e a impressão aguardam a confirmação do crédito no extrato.</p>'+
-  field('Chave Pix (CNPJ)','pixKey',s.pixKey,'text','maxlength="150" inputmode="numeric" autocomplete="off"')+
+  (manager?field('Chave Pix (CNPJ)','pixKey',s.pixKey,'text','maxlength="150" inputmode="numeric" autocomplete="off"')+
   field('Titular da chave','pixName',s.pixName,'text','maxlength="120"')+
   field('Cidade do recebedor','pixCity',s.pixCity??s.city,'text','maxlength="100"')+
   '<p class="hint" id="pixReady" '+(s.pixVerified?'':'hidden')+'>Titular conferido pela equipe.</p>'+
   '<div class="pixReminder" id="pixVerify" '+(s.pixVerified?'hidden':'')+'><strong>Antes de ativar o Pix</strong>'+
   '<p>Consulte a chave no aplicativo do banco sem concluir a transferência. Confira o CNPJ e digite o nome exibido. Se houver divergência, mantenha o Pix desativado.</p>'+
   field('Nome exibido pelo banco','pixHolderCheck','','text','maxlength="120" autocomplete="off"')+
-  checkbox('Conferi o titular e a chave no banco','pixChecked',false)+'</div></section></div>';
+  checkbox('Conferi o titular e a chave no banco','pixChecked',false)+'</div>':'<p class="notice">Somente a Gerência pode alterar ou conferir o destinatário Pix.</p><p class="hint">'+(s.pixVerified?'Pix conferido.':'Pix ainda não conferido.')+'</p>')+'</section></div>';
 }
 document.addEventListener('input',e=>{
  if(!['pixName','pixKey','pixCity'].includes(e.target.name)||e.target.form?.id!=='settingsForm')return;
